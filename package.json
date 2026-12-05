@@ -1,0 +1,56 @@
+{
+  "name": "mokja-yang",
+  "productName": "목자 양",
+  "version": "1.0.0",
+  "description": "금식수련회까지 D-day를 세어 주는 바탕화면 캐릭터",
+  "main": "src/main/main.js",
+  "author": "건양대 CCC",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "kr.ccc.mokjayang",
+    "productName": "목자 양",
+    "artifactName": "mokja-yang-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "src/**",
+      "content.json",
+      "build/icon.png",
+      "build/trayTemplate*.png",
+      "node_modules/three/build/three.module.js",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.lifestyle",
+      "identity": null,
+      "extendInfo": { "LSUIElement": true }
+    },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "목자 양"
+    },
+    "publish": { "provider": "github" }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}
