@@ -23,6 +23,7 @@
       "build/icon.png",
       "build/trayTemplate*.png",
       "node_modules/three/build/three.module.js",
+      "node_modules/three/examples/jsm/environments/RoomEnvironment.js",
       "package.json"
     ],
     "mac": {

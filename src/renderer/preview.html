@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script type="importmap">
+{ "imports": {
+  "three": "../../node_modules/three/build/three.module.js",
+  "three/addons/": "../../node_modules/three/examples/jsm/"
+} }
+</script>
+<style>body{margin:0;background:transparent}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+import { createSheep } from './sheep.js';
+import { createStage } from './stage.js';
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 360), H = +(q.get('h') || 420);
+const stage = createStage(document.getElementById('c'), W, H, 2);
+document.getElementById('c').style.width = W + 'px';
+document.getElementById('c').style.height = H + 'px';
+const sheep = createSheep();
+stage.scene.add(sheep.root);
+sheep.setFacing(+(q.get('face') || 0));
+sheep.setPose(q.get('pose') || 'idle', +(q.get('t') || 0.3));
+stage.render();
+window.__ready = true;
+</script>
+</body>
+</html>
