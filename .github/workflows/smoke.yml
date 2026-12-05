@@ -16,8 +16,13 @@ jobs:
           echo "APP=$APP"
           EXE=$(ls "$APP/Contents/MacOS/" | head -1)
           sw_vers
-          ( "$APP/Contents/MacOS/$EXE" > run.log 2>&1 & echo $! > pid )
+          ( ELECTRON_ENABLE_LOGGING=1 ELECTRON_ENABLE_STACK_DUMPING=1 "$APP/Contents/MacOS/$EXE" --enable-logging > run.log 2>&1 & echo $! > pid )
           sleep 15
           if kill -0 $(cat pid) 2>/dev/null; then echo "ALIVE after 15s"; kill $(cat pid); else echo "DIED"; fi
           echo "---- log ----"; cat run.log | head -80
+          echo "==== dev mode (npx electron .) ===="
+          ( ELECTRON_ENABLE_LOGGING=1 ./node_modules/.bin/electron . > dev.log 2>&1 & echo $! > pid2 )
+          sleep 15
+          if kill -0 $(cat pid2) 2>/dev/null; then echo "DEV ALIVE"; kill $(cat pid2); else echo "DEV DIED"; fi
+          head -60 dev.log
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | head
