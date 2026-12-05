@@ -1,20 +1,21 @@
-// 목자 양: 3D 피규어풍 오리지널 캐릭터 (three.js 기본 도형으로 구성)
+// 양순장: 털 후드를 쓴 대학생 아기 양 순장 (three.js 기본 도형으로 만든 3D 피규어풍 오리지널 캐릭터)
 import * as THREE from 'three';
 
-const COLORS = {
-  skin: 0xf3cba6,
-  wool: 0xfffcf6,
-  woolShade: 0xf4ede2,
-  earIn: 0xf3b3bd,
-  blush: 0xf59aa8,
-  eye: 0x2b211c,
-  brow: 0x8a6a55,
+const C = {
+  face: 0xf8e8d6,
+  muzzle: 0xfbefe2,
+  wool: 0xfffdf8,
+  woolShade: 0xf3ece2,
+  earIn: 0xf4a9b6,
+  blush: 0xf78fa0,
+  eye: 0x2a1f1a,
   suit: 0x26335c,
   suitDark: 0x1c2647,
   shirt: 0xfafafa,
   tie: 0x8e2f3b,
   gold: 0xe2b44f,
-  hoof: 0x4a3a32,
+  hoof: 0x5a463a,
+  staff: 0xa8774a,
   wood: 0xb98a5e,
   woodDark: 0x8d6440,
   paper: 0xfffdf7,
@@ -23,16 +24,15 @@ const COLORS = {
   phone: 0x2e2e36,
   band: 0xd8454f,
   pencil: 0xf2c94c,
+  santa: 0xd23b3b,
+  scarf: 0xc83a3a,
+  scarf2: 0x2f7a4d,
 };
 
-function vinyl(color, opts = {}) {
-  return new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.35, sheen: 0.2, ...opts,
-  });
-}
-function fabric(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...opts });
-}
+const vinyl = (color, o = {}) => new THREE.MeshPhysicalMaterial({
+  color, roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.32, ...o,
+});
+const fabric = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
 
 function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);
@@ -40,242 +40,307 @@ function mesh(geo, mat, x = 0, y = 0, z = 0) {
   m.castShadow = true;
   return m;
 }
-
-function ellipsoid(r, sx, sy, sz, mat) {
-  const m = mesh(new THREE.SphereGeometry(r, 40, 28), mat);
+function ball(r, mat, x, y, z, sx = 1, sy = 1, sz = 1) {
+  const m = mesh(new THREE.SphereGeometry(r, 36, 24), mat, x, y, z);
   m.scale.set(sx, sy, sz);
   return m;
 }
-
-function capsule(r, len, mat) {
-  return mesh(new THREE.CapsuleGeometry(r, len, 10, 24), mat);
+const capsule = (r, len, mat) => mesh(new THREE.CapsuleGeometry(r, len, 10, 24), mat);
+function arc(r, tube, mat, angle = Math.PI) {
+  return mesh(new THREE.TorusGeometry(r, tube, 8, 24, angle), mat);
 }
 
 function buildHead(M) {
   const head = new THREE.Group();
+  const u = head.userData;
 
-  // 귀 (양옆으로 살짝 처진 타원)
+  // 얼굴 + 동그란 주둥이
+  head.add(ball(0.5, M.face, 0, 0.55, 0.1, 0.96, 0.9, 0.86));
+  head.add(ball(0.27, M.muzzle, 0, 0.38, 0.4, 1.15, 0.78, 0.72));
+
+  // 축 처진 귀
   for (const s of [-1, 1]) {
     const ear = new THREE.Group();
-    ear.position.set(0.56 * s, 0.6, -0.02);
-    ear.rotation.z = -0.35 * s;
-    const outer = ellipsoid(0.2, 1.15, 0.48, 0.5, M.skin);
-    outer.position.x = 0.12 * s;
-    const inner = ellipsoid(0.13, 1.1, 0.4, 0.3, M.earIn);
-    inner.position.set(0.13 * s, -0.005, 0.06);
-    ear.add(outer, inner);
-    ear.userData.side = s;
+    ear.position.set(0.47 * s, 0.6, 0.06);
+    ear.add(ball(0.2, M.face, 0.2 * s, 0, 0, 1.2, 0.5, 0.55));
+    ear.add(ball(0.13, M.earIn, 0.21 * s, -0.01, 0.07, 1.12, 0.42, 0.3));
+    ear.rotation.z = -0.55 * s;
     head.add(ear);
-    head.userData[s < 0 ? 'earL' : 'earR'] = ear;
+    u[s < 0 ? 'earL' : 'earR'] = ear;
   }
 
-  // 얼굴
-  const face = ellipsoid(0.56, 1.08, 0.96, 0.92, M.skin);
-  face.position.y = 0.55;
-  head.add(face);
-
-  // 털 구름 (머리 위·뒤를 감싸는 구들)
+  // 털 후드: 얼굴 앞쪽만 비워 두고 머리·볼·뒤통수를 감싼다
   const wool = new THREE.Group();
-  const spots = [];
-  for (let ring = 0; ring < 3; ring++) {
-    const elev = 0.55 + ring * 0.33; // 위도 (라디안)
-    const count = [11, 9, 5][ring];
-    for (let i = 0; i < count; i++) {
-      const az = (i / count) * Math.PI * 2 + ring * 0.4;
-      spots.push([elev, az, [0.2, 0.21, 0.22][ring]]);
-    }
+  const N = 90;
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2;
+    const rr = Math.sqrt(1 - y * y);
+    const th = i * 2.399963;
+    const d = new THREE.Vector3(Math.cos(th) * rr, y, Math.sin(th) * rr);
+    if (d.y < -0.25) continue; // 아래쪽은 목 털로 따로
+    if (d.z > 0.05 && d.y < 0.62 && Math.abs(d.x) < 0.86) continue; // 얼굴 창
+    if (d.y < 0.35 && Math.abs(d.x) > 0.55 && d.z > -0.3) continue; // 귀 자리
+    const r = 0.14 + ((i * 37) % 5) * 0.007;
+    wool.add(ball(r, i % 3 ? M.wool : M.woolShade, d.x * 0.5, 0.64 + d.y * 0.5, d.z * 0.46 - 0.04));
   }
-  spots.push([Math.PI / 2, 0, 0.24]);
-  for (const [elev, az, r] of spots) {
-    const front = Math.cos(az) > 0.55 && elev < 0.95; // 얼굴 앞쪽 아래는 비움
-    if (front) continue;
-    const R = 0.56;
-    const x = Math.cos(elev) * Math.sin(az) * R * 1.08;
-    const z = Math.cos(elev) * Math.cos(az) * R * 0.92;
-    const y = 0.55 + Math.sin(elev) * R * 0.96;
-    const puff = mesh(new THREE.SphereGeometry(r, 28, 20), (Math.round(az * 10) % 2) ? M.wool : M.woolShade, x, y, z);
-    wool.add(puff);
+  // 이마 앞머리 몽글이
+  for (const [x, y, r] of [[-0.22, 0.93, 0.13], [-0.07, 0.98, 0.14], [0.08, 0.98, 0.14], [0.23, 0.93, 0.13]]) {
+    wool.add(ball(r, M.wool, x, y, 0.27));
   }
-  // 앞머리 몽글이
-  for (const [x, y, r] of [[-0.2, 1.02, 0.17], [0.0, 1.07, 0.19], [0.2, 1.02, 0.17], [-0.36, 0.92, 0.14], [0.36, 0.92, 0.14]]) {
-    wool.add(mesh(new THREE.SphereGeometry(r, 28, 20), M.wool, x, y, 0.33));
-  }
+  // 정수리 곱슬 (트레이드마크)
+  const curl = arc(0.09, 0.055, M.wool, Math.PI * 1.6);
+  curl.position.set(0.04, 1.2, 0.1);
+  curl.rotation.set(0.3, 0, 0.6);
+  wool.add(curl, ball(0.1, M.wool, -0.05, 1.13, 0.06));
   head.add(wool);
 
-  // 눈 (뜬 눈 / 감은 눈)
-  const eyesOpen = new THREE.Group();
-  const eyesClosed = new THREE.Group();
+  // 눈: 뜬 눈 / 감은 눈 / 웃는 눈(^^)
+  const open = new THREE.Group();
+  const closed = new THREE.Group();
+  const happy = new THREE.Group();
   for (const s of [-1, 1]) {
-    const eye = ellipsoid(0.075, 0.9, 1.1, 0.6, M.eye);
-    eye.position.set(0.2 * s, 0.53, 0.5);
-    const hl = mesh(new THREE.SphereGeometry(0.022, 12, 8), M.white, 0.2 * s + 0.022, 0.565, 0.54);
-    eyesOpen.add(eye, hl);
-    const closed = mesh(new THREE.TorusGeometry(0.06, 0.014, 8, 20, Math.PI), M.eye, 0.2 * s, 0.52, 0.51);
-    closed.rotation.z = Math.PI;
-    eyesClosed.add(closed);
+    open.add(ball(0.1, M.eye, 0.16 * s, 0.56, 0.47, 0.85, 1.05, 0.5));
+    open.add(ball(0.036, M.white, 0.16 * s + 0.035, 0.6, 0.52));
+    open.add(ball(0.016, M.white, 0.16 * s - 0.03, 0.52, 0.52));
+    const c = arc(0.065, 0.016, M.eye);
+    c.position.set(0.16 * s, 0.54, 0.5);
+    c.rotation.z = Math.PI;
+    closed.add(c);
+    const h = arc(0.065, 0.018, M.eye);
+    h.position.set(0.16 * s, 0.52, 0.5);
+    happy.add(h);
   }
-  eyesClosed.visible = false;
-  head.add(eyesOpen, eyesClosed);
-
-  // 눈썹 (순한 표정)
-  for (const s of [-1, 1]) {
-    const brow = capsule(0.016, 0.07, M.brow);
-    brow.rotation.z = Math.PI / 2 + 0.25 * s;
-    brow.position.set(0.21 * s, 0.67, 0.49);
-    head.add(brow);
-  }
+  closed.visible = false;
+  happy.visible = false;
+  head.add(open, closed, happy);
+  Object.assign(u, { eyesOpen: open, eyesClosed: closed, eyesHappy: happy });
 
   // 볼터치
   for (const s of [-1, 1]) {
-    const b = ellipsoid(0.085, 1.2, 0.7, 0.35, M.blush);
-    b.position.set(0.34 * s, 0.42, 0.42);
+    const b = ball(0.08, M.blush, 0.3 * s, 0.42, 0.4, 1.3, 0.7, 0.35);
     b.castShadow = false;
     head.add(b);
   }
 
-  // 코·입
-  head.add(ellipsoid(0.035, 1.3, 0.8, 0.8, M.nose).translateX(0).translateY(0.45).translateZ(0.53));
-  const mouth = mesh(new THREE.TorusGeometry(0.045, 0.013, 8, 20, Math.PI), M.eye, 0, 0.385, 0.5);
-  mouth.rotation.z = Math.PI;
+  // 입 ω
+  const mouth = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const m = arc(0.034, 0.012, M.eye);
+    m.position.set(0.034 * s, 0.33, 0.6);
+    m.rotation.z = Math.PI;
+    mouth.add(m);
+  }
   head.add(mouth);
+  u.mouth = mouth;
 
-  // 머리띠 (시험공부용)
-  const band = mesh(new THREE.TorusGeometry(0.53, 0.05, 14, 40, 2.1), M.band, 0, 0.84, 0);
-  band.rotation.set(Math.PI / 2, 0, Math.PI / 2 - 1.05);
-  band.scale.set(1.06, 1, 0.98);
+  // 시험공부 머리띠
+  const band = arc(0.5, 0.05, M.band, 2.2);
+  band.position.set(0, 0.9, 0.02);
+  band.rotation.set(Math.PI / 2, 0, Math.PI / 2 - 1.1);
+  band.scale.set(1.05, 1.05, 1);
   band.visible = false;
   head.add(band);
+  u.band = band;
 
-  head.userData.eyesOpen = eyesOpen;
-  head.userData.eyesClosed = eyesClosed;
-  head.userData.mouth = mouth;
-  head.userData.band = band;
+  // 산타 모자 (계절 옷)
+  const hat = new THREE.Group();
+  const cone = mesh(new THREE.ConeGeometry(0.34, 0.55, 32), M.santa, 0, 0.27, 0);
+  hat.add(cone);
+  const brim = mesh(new THREE.TorusGeometry(0.34, 0.08, 12, 32), M.wool, 0, 0, 0);
+  brim.rotation.x = Math.PI / 2;
+  hat.add(brim, ball(0.08, M.wool, 0.02, 0.56, 0));
+  hat.position.set(0.06, 1.06, 0.0);
+  hat.scale.setScalar(1.15);
+  hat.rotation.z = -0.3;
+  hat.visible = false;
+  head.add(hat);
+  u.hat = hat;
   return head;
 }
 
 function buildTorso(M) {
   const torso = new THREE.Group();
-  const jacket = capsule(0.4, 0.32, M.suit);
-  jacket.scale.set(1.02, 1, 0.86);
-  jacket.position.y = 0.42;
-  torso.add(jacket);
-
-  // 셔츠 V, 넥타이, 라펠
-  const shirt = mesh(new THREE.ConeGeometry(0.14, 0.34, 3), M.shirt, 0, 0.74, 0.31);
-  shirt.rotation.set(Math.PI, 0, 0);
-  shirt.scale.set(1, 1, 0.35);
-  torso.add(shirt);
-  const knot = mesh(new THREE.BoxGeometry(0.07, 0.06, 0.04), M.tie, 0, 0.84, 0.35);
-  const tie = mesh(new THREE.ConeGeometry(0.05, 0.26, 4), M.tie, 0, 0.68, 0.36);
-  tie.rotation.set(Math.PI, Math.PI / 4, 0);
-  tie.scale.set(1, 1, 0.4);
-  torso.add(knot, tie);
+  // 대학생 후드티 (남색)
+  const body = capsule(0.38, 0.14, M.suit);
+  body.scale.set(1.08, 1, 0.9);
+  body.position.y = 0.34;
+  torso.add(body);
+  // 밑단 고무단
+  const hem = mesh(new THREE.TorusGeometry(0.36, 0.045, 10, 32), M.suitDark, 0, 0.06, 0);
+  hem.rotation.x = Math.PI / 2;
+  hem.scale.set(1.08, 0.9, 1);
+  torso.add(hem);
+  // 캥거루 주머니
+  const pocket = mesh(new THREE.BoxGeometry(0.36, 0.16, 0.06), M.suitDark, 0, 0.24, 0.31);
+  pocket.rotation.x = -0.18;
+  torso.add(pocket);
+  // 등 뒤로 넘긴 후드
+  const hood = mesh(new THREE.TorusGeometry(0.22, 0.09, 12, 24, Math.PI), M.suit, 0, 0.72, -0.2);
+  hood.rotation.set(-0.5, 0, Math.PI);
+  torso.add(hood);
+  // 후드 끈
   for (const s of [-1, 1]) {
-    const lapel = mesh(new THREE.BoxGeometry(0.08, 0.34, 0.03), M.suitDark, 0.12 * s, 0.7, 0.33);
-    lapel.rotation.z = 0.35 * s;
-    lapel.rotation.x = -0.15;
-    torso.add(lapel);
+    const cord = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 8), M.shirt, 0.07 * s, 0.6, 0.33);
+    cord.rotation.x = -0.25;
+    torso.add(cord, ball(0.022, M.shirt, 0.07 * s, 0.49, 0.36));
   }
-  // 단추
-  for (const y of [0.45, 0.3]) torso.add(mesh(new THREE.SphereGeometry(0.028, 12, 8), M.suitDark, 0, y, 0.35));
-  // 금 십자가 배지
+  // 작은 십자가 목걸이
+  const chain = mesh(new THREE.TorusGeometry(0.1, 0.006, 6, 24, Math.PI), M.gold, 0, 0.7, 0.3);
+  chain.rotation.set(-0.2, 0, Math.PI);
+  torso.add(chain);
   const cross = new THREE.Group();
-  cross.add(mesh(new THREE.BoxGeometry(0.028, 0.1, 0.02), M.gold));
-  cross.add(mesh(new THREE.BoxGeometry(0.07, 0.028, 0.02), M.gold, 0, 0.018, 0));
-  cross.position.set(-0.22, 0.66, 0.33);
-  cross.rotation.y = -0.35;
+  cross.add(mesh(new THREE.BoxGeometry(0.022, 0.07, 0.016), M.gold));
+  cross.add(mesh(new THREE.BoxGeometry(0.05, 0.02, 0.016), M.gold, 0, 0.012, 0));
+  cross.position.set(0, 0.57, 0.33);
   torso.add(cross);
+  // 백팩
+  const pack = capsule(0.2, 0.14, M.bag);
+  pack.scale.set(1.25, 1, 0.6);
+  pack.position.set(0, 0.38, -0.36);
+  torso.add(pack, mesh(new THREE.BoxGeometry(0.26, 0.12, 0.05), M.bagDark, 0, 0.3, -0.47));
+  for (const s of [-1, 1]) {
+    const strap = mesh(new THREE.BoxGeometry(0.06, 0.42, 0.03), M.bagDark, 0.2 * s, 0.5, 0.3);
+    strap.rotation.x = -0.2;
+    strap.rotation.z = 0.12 * s;
+    torso.add(strap);
+  }
+
+  // 동글한 꼬리 (백팩 아래로 살짝)
+  torso.add(ball(0.12, M.wool, 0, 0.06, -0.33));
+  // 목 털
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    torso.add(ball(0.11, i % 2 ? M.wool : M.woolShade, Math.sin(a) * 0.3, 0.78, Math.cos(a) * 0.24 - 0.02));
+  }
+
+  // 목도리 (계절 옷)
+  const scarf = new THREE.Group();
+  const ring = mesh(new THREE.TorusGeometry(0.31, 0.08, 12, 32), M.scarf, 0, 0.8, 0);
+  ring.rotation.x = Math.PI / 2;
+  ring.scale.set(1, 0.82, 1);
+  const tail = mesh(new THREE.BoxGeometry(0.12, 0.3, 0.05), M.scarf, 0.16, 0.62, 0.3);
+  tail.rotation.z = 0.15;
+  const stripe = mesh(new THREE.BoxGeometry(0.125, 0.04, 0.055), M.scarf2, 0.15, 0.52, 0.3);
+  stripe.rotation.z = 0.15;
+  scarf.add(ring, tail, stripe);
+  scarf.visible = false;
+  torso.add(scarf);
+
+  // 수련회 이름표
+  const tag = new THREE.Group();
+  tag.add(mesh(new THREE.BoxGeometry(0.17, 0.11, 0.02), M.paper));
+  tag.add(mesh(new THREE.BoxGeometry(0.17, 0.025, 0.022), M.tie, 0, 0.045, 0));
+  tag.position.set(0.2, 0.46, 0.33);
+  tag.rotation.y = 0.35;
+  tag.visible = false;
+  torso.add(tag);
+
+  torso.userData = { scarf, tag };
   return torso;
 }
 
 function buildArm(M, s) {
   const arm = new THREE.Group();
-  arm.position.set(0.4 * s, 0.78, 0);
-  const sleeve = capsule(0.11, 0.3, M.suit);
-  sleeve.position.y = -0.2;
-  const hand = ellipsoid(0.1, 1, 1, 1, M.skin);
-  hand.position.y = -0.44;
-  arm.add(sleeve, hand);
-  arm.userData.hand = hand;
+  arm.position.set(0.38 * s, 0.62, 0);
+  const sleeve = capsule(0.1, 0.2, M.suit);
+  sleeve.position.y = -0.15;
+  arm.add(sleeve, ball(0.095, M.face, 0, -0.33, 0));
   return arm;
 }
 
 function buildLeg(M, s) {
   const leg = new THREE.Group();
-  leg.position.set(0.17 * s, 0.32, 0);
-  const pant = capsule(0.12, 0.14, M.suit);
-  pant.position.y = -0.12;
-  const hoof = ellipsoid(0.12, 1, 0.75, 1.15, M.hoof);
-  hoof.position.set(0, -0.27, 0.03);
-  leg.add(pant, hoof);
+  leg.position.set(0.16 * s, 0.26, 0);
+  const pant = capsule(0.12, 0.06, M.jeans);
+  pant.position.y = -0.08;
+  leg.add(pant, ball(0.12, M.sneaker, 0, -0.19, 0.04, 1, 0.7, 1.2), mesh(new THREE.BoxGeometry(0.2, 0.03, 0.26), M.sole, 0, -0.26, 0.05));
   return leg;
+}
+
+function buildStaff(M) {
+  // 목자 지팡이: 손에서 아래로 땅까지, 위로 갈고리
+  // 순모임 교재: 노란 표지의 작은 책 (옆구리에 끼고 다닌다)
+  const book = new THREE.Group();
+  book.add(mesh(new THREE.BoxGeometry(0.26, 0.32, 0.05), M.bookCover));
+  const pages = mesh(new THREE.BoxGeometry(0.245, 0.3, 0.042), M.paper, 0.012, 0, 0);
+  book.add(pages);
+  book.add(mesh(new THREE.BoxGeometry(0.02, 0.32, 0.054), M.bookSpine, -0.125, 0, 0));
+  book.rotation.set(0.05, 0.55, 0.1);
+  book.position.set(-0.02, 0.06, 0.1);
+  book.scale.setScalar(1.15);
+  const holder = new THREE.Group();
+  holder.add(book);
+  return holder;
 }
 
 function buildProps(M) {
   const ipad = new THREE.Group();
-  ipad.add(mesh(new THREE.BoxGeometry(0.5, 0.36, 0.03), M.ipad));
-  const scr = mesh(new THREE.PlaneGeometry(0.45, 0.31), M.screen, 0, 0, 0.017);
+  ipad.add(mesh(new THREE.BoxGeometry(0.46, 0.33, 0.03), M.ipad));
+  const scr = mesh(new THREE.PlaneGeometry(0.41, 0.28), M.screen, 0, 0, 0.017);
   scr.castShadow = false;
   ipad.add(scr);
-  ipad.visible = false;
 
   const phone = new THREE.Group();
-  phone.add(mesh(new THREE.BoxGeometry(0.1, 0.2, 0.025), M.phone));
-  phone.visible = false;
+  phone.add(mesh(new THREE.BoxGeometry(0.09, 0.18, 0.025), M.phone));
 
   const desk = new THREE.Group();
-  desk.add(mesh(new THREE.BoxGeometry(1.5, 0.07, 0.62), M.wood, 0, 0.6, 0));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) desk.add(mesh(new THREE.BoxGeometry(0.07, 0.6, 0.07), M.woodDark, 0.66 * sx, 0.3, 0.25 * sz));
+  desk.add(mesh(new THREE.BoxGeometry(1.4, 0.07, 0.6), M.wood, 0, 0.55, 0));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) desk.add(mesh(new THREE.BoxGeometry(0.07, 0.55, 0.07), M.woodDark, 0.62 * sx, 0.27, 0.24 * sz));
   for (const s of [-1, 1]) {
-    const page = mesh(new THREE.BoxGeometry(0.3, 0.012, 0.38), M.paper, 0.155 * s, 0.645, 0.05);
+    const page = mesh(new THREE.BoxGeometry(0.28, 0.012, 0.36), M.paper, 0.145 * s, 0.595, 0.05);
     page.rotation.z = 0.08 * s;
     desk.add(page);
   }
-  const books = mesh(new THREE.BoxGeometry(0.34, 0.12, 0.26), M.tie, -0.5, 0.7, -0.05);
-  const books2 = mesh(new THREE.BoxGeometry(0.3, 0.08, 0.24), M.suit, -0.5, 0.8, -0.05);
-  books2.rotation.y = 0.2;
-  desk.add(books, books2);
-  desk.visible = false;
+  desk.add(mesh(new THREE.BoxGeometry(0.32, 0.11, 0.24), M.tie, -0.46, 0.64, -0.05));
+  const b2 = mesh(new THREE.BoxGeometry(0.28, 0.08, 0.22), M.suit, -0.46, 0.73, -0.05);
+  b2.rotation.y = 0.2;
+  desk.add(b2);
 
-  const pencil = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 10), M.pencil);
-  pencil.visible = false;
-
-  const sweat = ellipsoid(0.045, 0.8, 1.2, 0.6, M.sweat);
-  sweat.visible = false;
-
+  const pencil = mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.24, 10), M.pencil);
+  const sweat = ball(0.045, M.sweat, 0, 0, 0, 0.8, 1.2, 0.6);
   return { ipad, phone, desk, pencil, sweat };
 }
 
 export function createSheep() {
   const M = {
-    skin: vinyl(COLORS.skin),
-    wool: vinyl(COLORS.wool, { roughness: 0.6, clearcoat: 0.2 }),
-    woolShade: vinyl(COLORS.woolShade, { roughness: 0.65, clearcoat: 0.15 }),
-    earIn: vinyl(COLORS.earIn),
-    blush: new THREE.MeshStandardMaterial({ color: COLORS.blush, roughness: 0.9, transparent: true, opacity: 0.75 }),
-    nose: vinyl(0xf3c4b8),
-    eye: vinyl(COLORS.eye, { roughness: 0.15, clearcoat: 1 }),
+    face: vinyl(C.face),
+    muzzle: vinyl(C.muzzle),
+    wool: vinyl(C.wool, { roughness: 0.62, clearcoat: 0.18 }),
+    woolShade: vinyl(C.woolShade, { roughness: 0.66, clearcoat: 0.15 }),
+    earIn: vinyl(C.earIn),
+    blush: new THREE.MeshStandardMaterial({ color: C.blush, roughness: 0.9, transparent: true, opacity: 0.8 }),
+    eye: vinyl(C.eye, { roughness: 0.12, clearcoat: 1 }),
     white: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-    brow: vinyl(COLORS.brow),
-    suit: fabric(COLORS.suit),
-    suitDark: fabric(COLORS.suitDark),
-    shirt: fabric(COLORS.shirt, { roughness: 0.6 }),
-    tie: fabric(COLORS.tie, { roughness: 0.55 }),
-    gold: new THREE.MeshStandardMaterial({ color: COLORS.gold, metalness: 0.75, roughness: 0.3 }),
-    hoof: vinyl(COLORS.hoof),
-    wood: vinyl(COLORS.wood, { clearcoat: 0.3, roughness: 0.55 }),
-    woodDark: vinyl(COLORS.woodDark, { clearcoat: 0.2, roughness: 0.6 }),
-    paper: fabric(COLORS.paper, { roughness: 0.7 }),
-    ipad: vinyl(COLORS.ipad, { metalness: 0.4, roughness: 0.3 }),
-    screen: new THREE.MeshStandardMaterial({ color: COLORS.screen, emissive: 0x8fb4e8, emissiveIntensity: 0.5, roughness: 0.2 }),
-    phone: vinyl(COLORS.phone, { roughness: 0.2, clearcoat: 1 }),
-    band: fabric(COLORS.band, { roughness: 0.6 }),
-    pencil: vinyl(COLORS.pencil),
+    suit: fabric(0x2c3c6b),
+    jeans: fabric(0x5b7fb3),
+    sneaker: vinyl(0xfbfbf7, { roughness: 0.5 }),
+    sole: vinyl(0xd9d2c5),
+    bag: fabric(0xd9a04a, { roughness: 0.7 }),
+    bagDark: fabric(0x8a5a2b, { roughness: 0.7 }),
+    suitDark: fabric(0x22305a),
+    shirt: fabric(C.shirt, { roughness: 0.6 }),
+    tie: fabric(C.tie, { roughness: 0.55 }),
+    gold: new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.75, roughness: 0.3 }),
+    hoof: vinyl(C.hoof),
+    staff: vinyl(C.staff, { clearcoat: 0.35, roughness: 0.5 }),
+    wood: vinyl(C.wood, { clearcoat: 0.3, roughness: 0.55 }),
+    woodDark: vinyl(C.woodDark, { clearcoat: 0.2, roughness: 0.6 }),
+    paper: fabric(C.paper, { roughness: 0.7 }),
+    bookCover: vinyl(0xf3dc3c, { roughness: 0.45, clearcoat: 0.3 }),
+    bookSpine: vinyl(0xe0c52a, { roughness: 0.5 }),
+    ipad: vinyl(C.ipad, { metalness: 0.4, roughness: 0.3 }),
+    screen: new THREE.MeshStandardMaterial({ color: C.screen, emissive: 0x8fb4e8, emissiveIntensity: 0.5, roughness: 0.2 }),
+    phone: vinyl(C.phone, { roughness: 0.2, clearcoat: 1 }),
+    band: fabric(C.band, { roughness: 0.6 }),
+    pencil: vinyl(C.pencil),
     sweat: vinyl(0xa9d8f5, { transparent: true, opacity: 0.85, roughness: 0.05 }),
+    santa: fabric(C.santa, { roughness: 0.75 }),
+    scarf: fabric(C.scarf),
+    scarf2: fabric(C.scarf2),
   };
 
   const root = new THREE.Group();
-  const figure = new THREE.Group(); // 앉기 등으로 전체 높이를 바꿀 때 사용
+  const figure = new THREE.Group();
   root.add(figure);
 
   const legL = buildLeg(M, -1);
@@ -286,22 +351,30 @@ export function createSheep() {
   const armR = buildArm(M, 1);
   torso.add(armL, armR);
   const head = buildHead(M);
-  head.position.y = 0.92;
+  head.position.y = 0.74;
+  head.scale.setScalar(1.1);
   torso.add(head);
   figure.add(legL, legR, torso);
 
+  const staff = buildStaff(M);
+  armL.add(staff);
+  staff.position.set(0, -0.33, 0.06);
+
   const props = buildProps(M);
   armR.add(props.phone);
-  props.phone.position.set(0.02, -0.5, 0.05);
+  props.phone.position.set(0.02, -0.42, 0.06);
   torso.add(props.ipad);
   root.add(props.desk);
   armR.add(props.pencil);
-  props.pencil.position.set(0, -0.52, 0.06);
+  props.pencil.position.set(0, -0.42, 0.06);
   head.add(props.sweat);
-  props.sweat.position.set(0.5, 0.85, 0.35);
+  props.sweat.position.set(0.5, 0.86, 0.32);
 
-  const parts = { figure, torso, head, armL, armR, legL, legR, props };
+  const hu = head.userData;
+  const tu = torso.userData;
+  const parts = { figure, torso, head, armL, armR, legL, legR, staff, props };
   let facing = 0;
+  let outfit = { hat: false, scarf: false, nametag: false };
 
   function reset() {
     figure.position.set(0, 0, 0);
@@ -309,66 +382,73 @@ export function createSheep() {
     torso.rotation.set(0, 0, 0);
     torso.scale.set(1, 1, 1);
     head.rotation.set(0, 0, 0);
-    for (const a of [armL, armR]) a.rotation.set(0, 0, 0);
-    armL.rotation.z = -0.18;
-    armR.rotation.z = 0.18;
-    for (const l of [legL, legR]) { l.rotation.set(0, 0, 0); l.visible = true; }
+    armL.rotation.set(0, 0, -0.15);
+    armR.rotation.set(0, 0, 0.15);
+    for (const l of [legL, legR]) l.rotation.set(0, 0, 0);
     for (const k of Object.keys(props)) props[k].visible = false;
-    head.userData.eyesOpen.visible = true;
-    head.userData.eyesClosed.visible = false;
-    head.userData.band.visible = false;
-    head.userData.mouth.scale.set(1, 1, 1);
-    head.userData.earL.rotation.z = 0.35;
-    head.userData.earR.rotation.z = -0.35;
+    staff.visible = true;
+    staff.rotation.set(0, 0, 0);
+    hu.eyesOpen.visible = true;
+    hu.eyesClosed.visible = false;
+    hu.eyesHappy.visible = false;
+    hu.band.visible = false;
+    hu.mouth.scale.set(1, 1, 1);
+    hu.earL.rotation.z = 0.55;
+    hu.earR.rotation.z = -0.55;
+    hu.hat.visible = outfit.hat;
+    tu.scarf.visible = outfit.scarf;
+    tu.tag.visible = outfit.nametag;
   }
 
   function sit() {
-    figure.position.y = -0.2;
+    figure.position.y = -0.16;
     legL.rotation.x = -1.35;
     legR.rotation.x = -1.35;
+    staff.visible = false;
   }
 
+  const blink = (t) => {
+    if (Math.sin(t * 1.3) > 0.985) { hu.eyesOpen.visible = false; hu.eyesClosed.visible = true; }
+  };
+
   const poses = {
-    idle(t) {
-      if (Math.sin(t * 1.3) > 0.985) { head.userData.eyesOpen.visible = false; head.userData.eyesClosed.visible = true; }
-    },
+    idle() {},
     walk(t) {
       const w = t * 7;
       legL.rotation.x = Math.sin(w) * 0.55;
       legR.rotation.x = -Math.sin(w) * 0.55;
-      armL.rotation.x = -Math.sin(w) * 0.45;
+      armL.rotation.x = -Math.sin(w) * 0.25;
       armR.rotation.x = Math.sin(w) * 0.45;
-      figure.position.y = Math.abs(Math.sin(w)) * 0.06;
+      figure.position.y = Math.abs(Math.sin(w)) * 0.05;
       torso.rotation.z = Math.sin(w) * 0.04;
       head.rotation.z = Math.sin(w) * 0.05;
-      head.userData.earL.rotation.z = 0.35 + Math.sin(w) * 0.15;
-      head.userData.earR.rotation.z = -0.35 + Math.sin(w) * 0.15;
+      hu.earL.rotation.z = 0.55 + Math.sin(w) * 0.18;
+      hu.earR.rotation.z = -0.55 + Math.sin(w) * 0.18;
     },
     encourage(t) {
       armR.rotation.set(0.47, 0, 2.58 + Math.sin(t * 6) * 0.22);
       head.rotation.z = -0.12 + Math.sin(t * 2) * 0.03;
-      head.rotation.x = -0.05;
     },
     ipad(t) {
       sit();
       props.ipad.visible = true;
-      props.ipad.position.set(0, 0.42, 0.52);
+      props.ipad.position.set(0, 0.36, 0.48);
       props.ipad.rotation.set(0.9, Math.PI, 0);
       armL.rotation.set(-1.1, 0, -0.35);
       armR.rotation.set(-1.1, 0, 0.35);
-      head.rotation.x = 0.32 + Math.sin(t * 1.5) * 0.05;
+      head.rotation.x = 0.3 + Math.sin(t * 1.5) * 0.05;
       head.rotation.z = Math.sin(t * 0.7) * 0.06;
     },
     study(t) {
       sit();
-      figure.position.z = -0.15;
+      figure.position.z = -0.12;
       props.desk.visible = true;
-      props.desk.position.set(0, -0.08, 0.38);
-      head.userData.band.visible = true;
+      props.desk.position.set(0, -0.06, 0.36);
+      hu.band.visible = true;
       props.pencil.visible = true;
       armL.rotation.set(-1.2, 0, -0.3);
       armR.rotation.set(-1.15 + Math.sin(t * 9) * 0.06, 0, 0.3 + Math.cos(t * 9) * 0.06);
-      head.rotation.x = 0.38;
+      head.rotation.x = 0.3;
       head.rotation.z = Math.sin(t * 0.8) * 0.05;
       props.sweat.visible = Math.sin(t * 0.9) > 0.2;
     },
@@ -376,20 +456,34 @@ export function createSheep() {
       props.phone.visible = true;
       props.phone.rotation.set(0, 0, 0.15);
       armR.rotation.set(0.72, 0, 2.9);
-      armL.rotation.set(-0.5, 0, -0.5);
       head.rotation.z = -0.2;
       head.rotation.x = Math.sin(t * 3) * 0.04;
-      head.userData.mouth.scale.y = 1 + Math.abs(Math.sin(t * 10)) * 0.9;
-      head.userData.mouth.scale.x = 1 - Math.abs(Math.sin(t * 10)) * 0.2;
+      hu.mouth.scale.y = 1 + Math.abs(Math.sin(t * 10)) * 0.8;
     },
     sleep(t) {
       sit();
-      head.userData.eyesOpen.visible = false;
-      head.userData.eyesClosed.visible = true;
+      hu.eyesOpen.visible = false;
+      hu.eyesClosed.visible = true;
       head.rotation.x = 0.25 + Math.max(0, Math.sin(t * 1.2)) * 0.2;
       head.rotation.z = 0.12;
       armL.rotation.set(-0.6, 0, -0.1);
       armR.rotation.set(-0.6, 0, 0.1);
+    },
+    happy(t) {
+      hu.eyesOpen.visible = false;
+      hu.eyesHappy.visible = true;
+      figure.position.y = Math.abs(Math.sin(t * 9)) * 0.06;
+      hu.earL.rotation.z = 0.55 + Math.sin(t * 14) * 0.35;
+      hu.earR.rotation.z = -0.55 - Math.sin(t * 14) * 0.35;
+      head.rotation.z = Math.sin(t * 4) * 0.08;
+    },
+    celebrate(t) {
+      hu.eyesOpen.visible = false;
+      hu.eyesHappy.visible = true;
+      figure.position.y = Math.abs(Math.sin(t * 6)) * 0.16;
+      armL.rotation.set(0.2, 0, -2.6 - Math.sin(t * 12) * 0.15);
+      armR.rotation.set(0.2, 0, 2.6 + Math.sin(t * 12) * 0.15);
+      staff.rotation.set(0, 0, 0.1);
     },
   };
 
@@ -397,15 +491,18 @@ export function createSheep() {
     reset();
     const breathe = 1 + Math.sin(t * 2.2) * 0.012;
     torso.scale.set(1 / Math.sqrt(breathe), breathe, 1);
-    poses.idle(t);
-    (poses[action] || (() => {}))(t);
+    if (!['sleep', 'happy', 'celebrate'].includes(action)) blink(t);
+    (poses[action] || poses.idle)(t);
     figure.rotation.y = facing;
   }
 
   function setFacing(dir) {
-    // dir: -1 왼쪽, 1 오른쪽, 0 정면
     facing = dir * 0.95;
   }
 
-  return { root, parts, setPose, setFacing };
+  function setOutfit(o) {
+    outfit = { ...outfit, ...o };
+  }
+
+  return { root, parts, setPose, setFacing, setOutfit };
 }

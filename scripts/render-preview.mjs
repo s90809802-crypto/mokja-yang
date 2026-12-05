@@ -10,6 +10,7 @@ const root = path.resolve(new URL('..', import.meta.url).pathname);
 const shots = [
   ['idle', 0, 0.3], ['walk', 1, 0.15], ['encourage', 0, 0.2],
   ['ipad', 0, 0.5], ['study', 0, 1.2], ['phone', 0, 0.12], ['sleep', 0, 0.4],
+  ['happy', 0, 0.1], ['celebrate', 0, 0.25], ['idle', 0, 0.3, '&hat=1&scarf=1'], ['idle', 0, 0.3, '&tag=1'],
 ];
 const browser = await chromium.launch({
   executablePath: '/usr/bin/google-chrome',
@@ -18,11 +19,12 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 360, height: 420 } });
 page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
 page.on('pageerror', (e) => console.error('pageerror:', e.message));
-for (const [pose, face, t] of shots) {
-  const url = `file://${root}/src/renderer/preview.html?pose=${pose}&face=${face}&t=${t}`;
+let n = 0;
+for (const [pose, face, t, extra = ''] of shots) {
+  const url = `file://${root}/src/renderer/preview.html?pose=${pose}&face=${face}&t=${t}${extra}`;
   await page.goto(url);
   await page.waitForFunction('window.__ready === true', null, { timeout: 30000 });
-  await page.screenshot({ path: path.join(out, `${pose}.png`), omitBackground: true });
+  await page.screenshot({ path: path.join(out, `${String(n++).padStart(2, '0')}-${pose}.png`), omitBackground: true });
   console.log('ok', pose);
 }
 await browser.close();

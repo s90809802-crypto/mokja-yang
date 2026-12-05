@@ -24,6 +24,7 @@ document.getElementById('c').style.height = H + 'px';
 const sheep = createSheep();
 stage.scene.add(sheep.root);
 sheep.setFacing(+(q.get('face') || 0));
+sheep.setOutfit({ hat: !!q.get('hat'), scarf: !!q.get('scarf'), nametag: !!q.get('tag') });
 sheep.setPose(q.get('pose') || 'idle', +(q.get('t') || 0.3));
 stage.render();
 window.__ready = true;
