@@ -54,3 +54,23 @@ test('dilateAlpha grows mask by radius', () => {
   assert.strictEqual(m[3 * w + 0], 0);
   assert.strictEqual(m[0], 0);
 });
+
+test('fillHoles: 선 안쪽 빈 곳을 채우고(틈이 조금 있어도), 바깥은 그대로 둔다', () => {
+  const IC = require('../src/shared/imagecore.js');
+  const w = 60, h = 60;
+  const d = new Uint8ClampedArray(w * h * 4); // 전부 투명
+  // 반지름 20 원 테두리(두께 2), 오른쪽에 3px 틈
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const r = Math.hypot(x - 30, y - 30);
+    if (r >= 19 && r <= 21 && !(x > 45 && Math.abs(y - 30) <= 1)) {
+      const i = (y * w + x) * 4; d[i] = 80; d[i + 1] = 50; d[i + 2] = 40; d[i + 3] = 255;
+    }
+  }
+  const out = IC.fillHoles(d, w, h, 4);
+  const at = (x, y) => out[(y * w + x) * 4 + 3];
+  assert.equal(at(30, 30), 255, '가운데는 채워져야 함');
+  assert.equal(out[(30 * w + 30) * 4], 255, '채운 곳은 흰색');
+  assert.equal(at(2, 2), 0, '바깥 구석은 투명');
+  assert.equal(at(55, 30), 0, '틈 바로 바깥도 투명');
+  assert.equal(out[(30 * w + 10) * 4], 80, '선 색은 그대로');
+});

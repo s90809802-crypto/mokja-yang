@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createSheep, COSTUME_LIST } from './sheep.js';
 import { createStandee, IMAGE_STATES } from './standee.js';
-import { prepareImage } from './imageprep.js';
+import { prepareImage, repairImage } from './imageprep.js';
 import { createStage } from './stage.js';
 
 const S = window.Schedule;
@@ -867,6 +867,13 @@ function frame(nowMs) {
 }
 sheep.setCostume(query.get('costume') || settings.costume);
 if (query.get('img')) images = { base: query.get('img') };
+// 1.2.2: 예전에 넣은 그림의 몸통 속이 비어 보이던 문제 — 한 번 고쳐서 다시 저장
+if (VARIANT === 'custom' && !store.get('imgFix1', false) && Object.keys(images).length) {
+  for (const k of Object.keys(images)) {
+    try { images[k] = await repairImage(images[k]); await bridge.saveImage(k, images[k]); } catch { /* 그대로 둔다 */ }
+  }
+  store.set('imgFix1', true);
+}
 await useCharacter();
 sheep.setOutfit(S.outfitFor(now(), content));
 applySize(query.get('size') || settings.size);

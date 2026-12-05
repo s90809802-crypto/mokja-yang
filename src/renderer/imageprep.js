@@ -22,6 +22,8 @@ export async function prepareImage(dataUrl, { maxSide = 640, outline = 12 } = {}
   let data = g.getImageData(0, 0, w, h);
   let px = data.data;
   if (!IC.hasTransparency(px)) px = IC.removeBackground(px, w, h, 40);
+  // 몸통 속(흰 부분)이 같이 지워지거나 원래 투명하면 흰색으로 채운다
+  px = IC.fillHoles(px, w, h, Math.max(3, Math.round(Math.max(w, h) / 90)));
   const box = IC.alphaBounds(px, w, h);
   if (!box) throw new Error('그림에서 캐릭터를 찾지 못했어요');
 
@@ -52,4 +54,17 @@ export async function prepareImage(dataUrl, { maxSide = 640, outline = 12 } = {}
   oc.width = ow; oc.height = oh;
   oc.getContext('2d').putImageData(new ImageData(out, ow, oh), 0, 0);
   return oc.toDataURL('image/png');
+}
+
+// 예전 방식으로 저장된 그림의 비어 있는 속을 채운다 (테두리는 더 붙이지 않음)
+export async function repairImage(dataUrl) {
+  const img = await loadImage(dataUrl);
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height);
+  const fixed = IC.fillHoles(d.data, c.width, c.height, Math.max(3, Math.round(Math.max(c.width, c.height) / 90)));
+  g.putImageData(new ImageData(fixed, c.width, c.height), 0, 0);
+  return c.toDataURL('image/png');
 }

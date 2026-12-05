@@ -73,7 +73,60 @@
     return out;
   }
 
-  const api = { hasTransparency, removeBackground, alphaBounds, dilateAlpha };
+  // 한 줄씩 최대/최소 필터 (정사각형 팽창·침식)
+  function morph(src, w, h, r, grow) {
+    const tmp = new Uint8Array(w * h), out = new Uint8Array(w * h);
+    const pick = grow ? 1 : 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let v = 1 - pick;
+        for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) if (src[y * w + k] === pick) { v = pick; break; }
+        tmp[y * w + x] = v;
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < h; y++) {
+        let v = 1 - pick;
+        for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) if (tmp[k * w + x] === pick) { v = pick; break; }
+        out[y * w + x] = v;
+      }
+    }
+    return out;
+  }
+
+  // 선으로 둘러싸인 안쪽(선에 r픽셀 이하 틈이 있어도)을 흰색으로 채운다.
+  // 흰 몸통이 배경과 함께 지워지거나, 안이 투명한 PNG일 때 캐릭터 속이 비어 보이는 문제를 막는다.
+  function fillHoles(data, w, h, r = 6) {
+    const fg = new Uint8Array(w * h);
+    for (let p = 0; p < w * h; p++) fg[p] = data[p * 4 + 3] > 20 ? 1 : 0;
+    const closed = morph(morph(fg, w, h, r, true), w, h, r, false);
+    const outside = new Uint8Array(w * h);
+    const stack = [];
+    const push = (p) => { if (!outside[p] && !closed[p]) { outside[p] = 1; stack.push(p); } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (stack.length) {
+      const p = stack.pop();
+      const x = p % w, y = (p - x) / w;
+      if (x > 0) push(p - 1);
+      if (x < w - 1) push(p + 1);
+      if (y > 0) push(p - w);
+      if (y < h - 1) push(p + w);
+    }
+    const out = new Uint8ClampedArray(data);
+    for (let p = 0; p < w * h; p++) {
+      if (outside[p]) continue;
+      const i = p * 4, a = data[i + 3] / 255;
+      if (a >= 1) continue;
+      out[i] = Math.round(data[i] * a + 255 * (1 - a));
+      out[i + 1] = Math.round(data[i + 1] * a + 255 * (1 - a));
+      out[i + 2] = Math.round(data[i + 2] * a + 255 * (1 - a));
+      out[i + 3] = 255;
+    }
+    return out;
+  }
+
+  const api = { hasTransparency, removeBackground, alphaBounds, dilateAlpha, fillHoles };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ImageCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
