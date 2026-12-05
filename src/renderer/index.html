@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
+<title>목자 양</title>
+<script type="importmap">
+{ "imports": {
+  "three": "../../node_modules/three/build/three.module.js",
+  "three/addons/": "../../node_modules/three/examples/jsm/"
+} }
+</script>
+<link rel="stylesheet" href="style.css">
+<script src="../shared/schedule.js"></script>
+</head>
+<body>
+  <div id="bubble" class="bubble hidden"><span id="bubble-text"></span></div>
+
+  <div id="card" class="card hidden" role="dialog" aria-label="금식수련회 D-day">
+    <div class="card-top">
+      <span id="card-badge" class="badge"></span>
+      <button id="card-close" class="icon-btn" aria-label="닫기">×</button>
+    </div>
+    <div id="card-dday" class="dday"></div>
+    <div id="card-left" class="left"></div>
+    <div id="card-name" class="name"></div>
+    <div id="card-when" class="when"></div>
+    <div id="card-place" class="when"></div>
+    <div id="card-note" class="note"></div>
+    <div class="card-actions">
+      <button id="card-hide" class="text-btn">잠깐 숨기기</button>
+    </div>
+  </div>
+
+  <div id="zzz" class="zzz hidden"><span>z</span><span>z</span><span>Z</span></div>
+  <canvas id="stage"></canvas>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -21,7 +21,7 @@ function blobShadow() {
   return m;
 }
 
-export function createStage(canvas, width, height, pixelRatio = 2) {
+export function createStage(canvas, width, height, pixelRatio = 2, view = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: false });
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
@@ -41,7 +41,7 @@ export function createStage(canvas, width, height, pixelRatio = 2) {
   const key = new THREE.DirectionalLight(0xffe0bd, 2.2);
   key.position.set(-2.5, 4, 3.5);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(512, 512);
   key.shadow.radius = 6;
   key.shadow.camera.left = -2; key.shadow.camera.right = 2;
   key.shadow.camera.top = 3; key.shadow.camera.bottom = -1;
@@ -53,8 +53,9 @@ export function createStage(canvas, width, height, pixelRatio = 2) {
   scene.add(blobShadow());
 
   const camera = new THREE.PerspectiveCamera(26, width / height, 0.1, 50);
-  camera.position.set(0, 2.6, 7.2);
-  camera.lookAt(0, 1.05, 0);
+  const target = view.target ?? 1.05;
+  camera.position.set(0, target + (view.lift ?? 1.55), view.distance ?? 7.2);
+  camera.lookAt(0, target, 0);
 
   return { renderer, scene, camera, render: () => renderer.render(scene, camera) };
 }

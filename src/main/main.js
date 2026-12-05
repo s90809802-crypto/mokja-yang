@@ -7,7 +7,7 @@ const Schedule = require('../shared/schedule.js');
 const content = require('../../content.json');
 
 const WIN_W = 340;
-const WIN_H = 440;
+const WIN_H = 520;
 const ROOT = path.join(__dirname, '..', '..');
 
 let win = null;
@@ -146,6 +146,7 @@ ipcMain.on('pet:move', (_e, x, y) => {
   if (!win) return;
   const p = clampToWorkArea(x, y, WIN_W, WIN_H, workArea());
   win.setPosition(p.x, p.y, false);
+  if (process.env.PET_DEBUG) console.log('move', x, y, '->', win.getPosition().join(','));
 });
 
 ipcMain.on('pet:click-through', (_e, ignore) => {
