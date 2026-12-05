@@ -28,7 +28,15 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 let win = null;
 let tray = null;
-let settings = { visible: true, bubbles: true, autoLaunch: true, firstRun: true, size: 'small', hideInMeetings: true };
+let settings = { visible: true, bubbles: true, autoLaunch: true, firstRun: true, size: 'small', hideInMeetings: true, costume: 'hoodie' };
+const COSTUMES = [['hoodie', '남색 후드티'], ['puffer', '모카 경량 패딩'], ['quarterzip', '크림 쿼터집 니트'], ['granola', '그래놀라 코어'], ['gorp', '고프코어 바람막이'], ['check', '레드 체크 셔츠']];
+function setCostume(key) {
+  if (!COSTUMES.some(([k]) => k === key)) return;
+  settings.costume = key;
+  saveSettings();
+  applyVisibility();
+  refreshTray();
+}
 let inMeeting = false;
 let snoozeUntil = 0;
 const HIDE_KEY = 'CommandOrControl+Shift+Y';
@@ -173,6 +181,12 @@ function buildMenu() {
       click: () => (Date.now() < snoozeUntil ? (snoozeUntil = 0, applyVisibility(), refreshTray()) : snooze(60)),
     },
     {
+      label: '옷 갈아입히기',
+      submenu: COSTUMES.map(([key, label]) => ({
+        label, type: 'radio', checked: settings.costume === key, click: () => setCostume(key),
+      })),
+    },
+    {
       label: '크기',
       submenu: [['small', '작게'], ['medium', '보통'], ['large', '크게']].map(([key, label]) => ({
         label, type: 'radio', checked: settings.size === key,
@@ -277,6 +291,7 @@ ipcMain.handle('pet:init', () => {
 
 ipcMain.on('pet:hide', () => setVisible(false));
 ipcMain.on('pet:open-download', () => openDownloadPage());
+ipcMain.on('pet:set-costume', (_e, key) => setCostume(key));
 ipcMain.on('pet:focus', () => { if (win) { win.setFocusable(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) {

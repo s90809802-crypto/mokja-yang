@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld('pet', {
   onUpdate: (cb) => ipcRenderer.on('pet:update', (_e, u) => cb(u)),
   openDownload: () => ipcRenderer.send('pet:open-download'),
   focus: () => ipcRenderer.send('pet:focus'),
+  setCostume: (key) => ipcRenderer.send('pet:set-costume', key),
   onIdle: (cb) => ipcRenderer.on('pet:idle', (_e, a) => cb(a)),
 });

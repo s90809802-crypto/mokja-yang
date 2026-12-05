@@ -155,6 +155,21 @@ function buildHead(M) {
   hat.visible = false;
   head.add(hat);
   u.hat = hat;
+
+  // 비니 (그래놀라 코어)
+  const beanie = new THREE.Group();
+  const cap = mesh(new THREE.SphereGeometry(0.56, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), M.beanie, 0, 0, 0);
+  cap.scale.set(1.08, 0.95, 1.02);
+  const cuff = mesh(new THREE.TorusGeometry(0.56, 0.07, 10, 36), M.beanie, 0, 0.02, 0);
+  cuff.rotation.x = Math.PI / 2;
+  cuff.scale.set(1.08, 1.02, 1);
+  beanie.add(cap, cuff);
+  beanie.position.set(0, 0.82, -0.02);
+  beanie.rotation.x = -0.2;
+  beanie.scale.setScalar(0.96);
+  beanie.visible = false;
+  head.add(beanie);
+  u.beanie = beanie;
   return head;
 }
 
@@ -179,11 +194,37 @@ function buildTorso(M) {
   hood.rotation.set(-0.5, 0, Math.PI);
   torso.add(hood);
   // 후드 끈
+  const cords = new THREE.Group();
   for (const s of [-1, 1]) {
     const cord = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 8), M.shirt, 0.07 * s, 0.6, 0.33);
     cord.rotation.x = -0.25;
-    torso.add(cord, ball(0.022, M.shirt, 0.07 * s, 0.49, 0.36));
+    cords.add(cord, ball(0.022, M.shirt, 0.07 * s, 0.49, 0.36));
   }
+  torso.add(cords);
+
+  // 쿼터집·패딩·바람막이용 스탠드 칼라와 지퍼
+  const collar = mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.14, 32, 1, true), M.suit, 0, 0.78, -0.01);
+  collar.scale.set(1.05, 1, 0.9);
+  collar.material = M.suit;
+  const zip = new THREE.Group();
+  zip.add(mesh(new THREE.BoxGeometry(0.025, 0.34, 0.02), M.zip, 0, 0.64, 0.335));
+  zip.add(mesh(new THREE.BoxGeometry(0.04, 0.06, 0.03), M.zip, 0, 0.8, 0.27));
+  const fullZip = mesh(new THREE.BoxGeometry(0.022, 0.62, 0.02), M.zip, 0, 0.42, 0.345);
+  // 경량 패딩 퀼팅 라인
+  const quilt = new THREE.Group();
+  for (const y of [0.16, 0.32, 0.48, 0.64]) {
+    const q = mesh(new THREE.TorusGeometry(0.4 - Math.abs(y - 0.4) * 0.15, 0.03, 8, 40), M.suitDark, 0, y, 0);
+    q.rotation.x = Math.PI / 2;
+    q.scale.set(1.08, 0.9, 1);
+    quilt.add(q);
+  }
+  // 반팔티 목선 (체크 셔츠 안에)
+  const tee = mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 24), M.shirt, 0, 0.78, 0.12);
+  tee.rotation.x = Math.PI / 2 - 0.35;
+  // 셔츠 단추
+  const buttons = new THREE.Group();
+  for (const y of [0.6, 0.46, 0.32, 0.18]) buttons.add(ball(0.022, M.shirt, 0, y, 0.35));
+  torso.add(collar, zip, fullZip, quilt, tee, buttons);
   // 작은 십자가 목걸이
   const chain = mesh(new THREE.TorusGeometry(0.1, 0.006, 6, 24, Math.PI), M.gold, 0, 0.7, 0.3);
   chain.rotation.set(-0.2, 0, Math.PI);
@@ -235,7 +276,7 @@ function buildTorso(M) {
   tag.visible = false;
   torso.add(tag);
 
-  torso.userData = { scarf, tag };
+  torso.userData = { scarf, tag, hood, cords, pocket, hem, collar, zip, fullZip, quilt, tee, buttons };
   return torso;
 }
 
@@ -301,6 +342,55 @@ function buildProps(M) {
   return { ipad, phone, desk, pencil, sweat };
 }
 
+// ---------- 옷장 ----------
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+let checkTex, nordicTex, knitTex;
+const textures = {
+  check: () => (checkTex ||= canvasTexture(256, 256, (g, w) => {
+    g.fillStyle = '#b8333a'; g.fillRect(0, 0, w, w);
+    g.globalAlpha = 0.55;
+    g.fillStyle = '#1f2a4a';
+    for (let i = 0; i < 4; i++) { g.fillRect(i * 64 + 20, 0, 18, w); g.fillRect(0, i * 64 + 20, w, 18); }
+    g.globalAlpha = 0.5; g.fillStyle = '#f2e6d0';
+    for (let i = 0; i < 4; i++) { g.fillRect(i * 64 + 50, 0, 3, w); g.fillRect(0, i * 64 + 50, w, 3); }
+  })),
+  nordic: () => (nordicTex ||= canvasTexture(256, 256, (g, w, h) => {
+    g.fillStyle = '#3f5e45'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#efe7d6';
+    g.fillRect(0, 40, w, 50);
+    g.fillStyle = '#3f5e45';
+    for (let x = 0; x < w; x += 32) {
+      g.beginPath(); g.moveTo(x, 65); g.lineTo(x + 16, 46); g.lineTo(x + 32, 65); g.lineTo(x + 16, 84); g.closePath(); g.fill();
+    }
+    g.fillStyle = '#c98f2e';
+    for (let x = 8; x < w; x += 16) g.fillRect(x, 100, 6, 6);
+    g.fillStyle = '#efe7d6';
+    for (let x = 0; x < w; x += 16) g.fillRect(x, 28, 8, 4);
+  })),
+  knit: () => (knitTex ||= canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = '#ede3d2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(160,140,110,0.25)';
+    for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 3, h);
+  })),
+};
+const COSTUMES = {
+  hoodie: { label: '남색 후드티', top: 0x2c3c6b, trim: 0x22305a, parts: ['hood', 'cords', 'pocket', 'hem'] },
+  puffer: { label: '모카 경량 패딩', top: 0x8b6b55, trim: 0x6e5242, rough: 0.45, parts: ['collar', 'fullZip', 'quilt'], zipColor: 0x3a2c22 },
+  quarterzip: { label: '크림 쿼터집 니트', top: 0xffffff, trim: 0xd9ccb7, texture: textures.knit, parts: ['collar', 'zip', 'hem'], zipColor: 0x8a7a66 },
+  granola: { label: '그래놀라 코어', top: 0xffffff, trim: 0x34503a, texture: textures.nordic, parts: ['hem', 'beanie'] },
+  gorp: { label: '고프코어 바람막이', top: 0x23262b, trim: 0x1a1c20, rough: 0.35, parts: ['hood', 'collar', 'fullZip'], zipColor: 0xb8d438 },
+  check: { label: '레드 체크 셔츠', top: 0xffffff, trim: 0x8e2a30, texture: textures.check, parts: ['tee', 'buttons'] },
+};
+export const COSTUME_LIST = Object.entries(COSTUMES).map(([key, c]) => ({ key, label: c.label }));
+
 export function createSheep() {
   const M = {
     face: vinyl(C.face),
@@ -312,6 +402,8 @@ export function createSheep() {
     eye: vinyl(C.eye, { roughness: 0.12, clearcoat: 1 }),
     white: new THREE.MeshBasicMaterial({ color: 0xffffff }),
     suit: fabric(0x2c3c6b),
+    zip: new THREE.MeshStandardMaterial({ color: 0xc9c9cf, metalness: 0.6, roughness: 0.35 }),
+    beanie: fabric(0xc98f2e, { roughness: 0.9 }),
     jeans: fabric(0x5b7fb3),
     sneaker: vinyl(0xfbfbf7, { roughness: 0.5 }),
     sole: vinyl(0xd9d2c5),
@@ -500,9 +592,29 @@ export function createSheep() {
     facing = dir * 0.95;
   }
 
-  function setOutfit(o) {
-    outfit = { ...outfit, ...o };
+  const costume = { name: 'hoodie' };
+  function applyCostume() {
+    const c = COSTUMES[costume.name] || COSTUMES.hoodie;
+    M.suit.color.setHex(c.top);
+    M.suit.map = c.texture ? c.texture() : null;
+    M.suit.roughness = c.rough ?? 0.85;
+    M.suit.needsUpdate = true;
+    M.suitDark.color.setHex(c.trim);
+    M.zip.color.setHex(c.zipColor ?? 0xc9c9cf);
+    const show = new Set(c.parts);
+    for (const k of ['hood', 'cords', 'pocket', 'hem', 'collar', 'zip', 'fullZip', 'quilt', 'tee', 'buttons']) tu[k].visible = show.has(k);
+    hu.beanie.visible = show.has('beanie') && !outfit.hat;
+  }
+  function setCostume(name) {
+    costume.name = COSTUMES[name] ? name : 'hoodie';
+    applyCostume();
   }
 
-  return { root, parts, setPose, setFacing, setOutfit };
+  function setOutfit(o) {
+    outfit = { ...outfit, ...o };
+    applyCostume();
+  }
+
+  applyCostume();
+  return { root, parts, setPose, setFacing, setOutfit, setCostume };
 }

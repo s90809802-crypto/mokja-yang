@@ -1,6 +1,6 @@
 // 양순장 — 렌더러: 3D 렌더, 행동 루프, 말풍선, 카드(D-day·공지·말씀·QT·타이머), 이름, 쓰다듬기
 import * as THREE from 'three';
-import { createSheep } from './sheep.js';
+import { createSheep, COSTUME_LIST } from './sheep.js';
 import { createStage } from './stage.js';
 
 const S = window.Schedule;
@@ -14,7 +14,7 @@ async function fallbackBridge() {
   return {
     init: async () => ({ settings: { visible: true, bubbles: true }, workArea, size: { w: 340, h: 520 }, content, position: { x: 0, y: 0 } }),
     moveTo: noop, setClickThrough: noop, hide: noop, onState: noop, onContent: noop, onUpdate: noop,
-    openDownload: noop, focus: noop, onIdle: noop,
+    openDownload: noop, focus: noop, onIdle: noop, setCostume: noop,
   };
 }
 
@@ -327,6 +327,15 @@ $('card-timer').addEventListener('click', () => {
   startFocus();
 });
 $('card-rename').addEventListener('click', () => { toggleCard(false); openAsk(); });
+$('card-costume').addEventListener('click', () => {
+  const i = COSTUME_LIST.findIndex((c) => c.key === (settings.costume || 'hoodie'));
+  const next = COSTUME_LIST[(i + 1) % COSTUME_LIST.length];
+  settings.costume = next.key;
+  sheep.setCostume(next.key);
+  bridge.setCostume(next.key);
+  toggleCard(false);
+  react('happy', 2.5, `${next.label} 어때? 잘 어울려? 😎`);
+});
 
 function announceUpdate(u) {
   const isNew = !update;
@@ -348,6 +357,7 @@ bridge.onState((s) => {
   const wasFloor = pos.y === homeY;
   settings = s.settings;
   applySize(settings.size);
+  sheep.setCostume(settings.costume);
   workArea = s.workArea;
   homeY = floorY();
   if (wasFloor || pos.y > homeY) pos.y = homeY;
@@ -502,6 +512,7 @@ function frame(nowMs) {
   stage.render();
   if (nowMs - lastRect > 200) { updateCharRect(); lastRect = nowMs; }
 }
+sheep.setCostume(query.get('costume') || settings.costume);
 sheep.setOutfit(S.outfitFor(now(), content));
 applySize(query.get('size') || settings.size);
 requestAnimationFrame(frame);
