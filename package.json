@@ -1,7 +1,7 @@
 {
   "name": "mokja-yang",
   "productName": "목자 양",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "금식수련회까지 D-day를 세어 주는 바탕화면 캐릭터",
   "main": "src/main/main.js",
   "author": "건양대 CCC",
@@ -66,8 +66,8 @@
     "afterPack": "scripts/adhoc-sign.js"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "three": "^0.170.0"

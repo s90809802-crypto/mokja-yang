@@ -10,6 +10,9 @@ const WIN_W = 340;
 const WIN_H = 520;
 const ROOT = path.join(__dirname, '..', '..');
 
+// GPU가 막힌 컴퓨터에서도 소프트웨어 렌더링으로 캐릭터가 보이게
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+
 let win = null;
 let tray = null;
 let settings = { visible: true, bubbles: true, autoLaunch: true, firstRun: true };
