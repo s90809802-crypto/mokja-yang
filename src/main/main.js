@@ -27,7 +27,7 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 let win = null;
 let tray = null;
-let settings = { visible: true, bubbles: true, autoLaunch: true, firstRun: true };
+let settings = { visible: true, bubbles: true, autoLaunch: true, firstRun: true, size: 'small' };
 
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const contentCachePath = () => path.join(app.getPath('userData'), 'content-cache.json');
@@ -164,6 +164,13 @@ function buildMenu() {
     {
       label: settings.visible ? '목자 양 숨기기' : '목자 양 보이기',
       click: () => setVisible(!settings.visible),
+    },
+    {
+      label: '크기',
+      submenu: [['small', '작게'], ['medium', '보통'], ['large', '크게']].map(([key, label]) => ({
+        label, type: 'radio', checked: settings.size === key,
+        click: () => { settings.size = key; saveSettings(); sendState(); refreshTray(); },
+      })),
     },
     {
       label: '말풍선 보이기', type: 'checkbox', checked: settings.bubbles,

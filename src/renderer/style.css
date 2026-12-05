@@ -10,7 +10,7 @@ html, body {
 .hidden { opacity: 0; pointer-events: none; transform: translateY(6px) scale(0.96); }
 
 .bubble {
-  position: absolute; left: 50%; bottom: 262px; translate: -50% 0;
+  position: absolute; left: 50%; bottom: calc(var(--head-gap, 222px) + 40px); translate: -50% 0;
   max-width: 260px; width: max-content;
   padding: 10px 14px;
   background: #fffaf1; border: 2px solid #e8d6bf; border-radius: 18px;
@@ -26,7 +26,7 @@ html, body {
 }
 
 .card {
-  position: absolute; left: 50%; bottom: 222px; translate: -50% 0;
+  position: absolute; left: 50%; bottom: var(--head-gap, 222px); translate: -50% 0;
   width: 250px; box-sizing: border-box; padding: 12px 16px 12px;
   background: #fffaf1; border: 2px solid #e8d6bf; border-radius: 20px;
   box-shadow: 0 8px 24px rgba(38, 51, 92, 0.22);
@@ -55,7 +55,7 @@ html, body {
 .text-btn:hover { background: #f6ecde; }
 
 .zzz {
-  position: absolute; left: 205px; bottom: 230px; font-weight: 800; color: #26335c;
+  position: absolute; left: 200px; bottom: calc(var(--head-gap, 222px) + 8px); font-weight: 800; color: #26335c;
   transition: opacity .4s ease;
 }
 .zzz span { display: inline-block; animation: float 2.4s ease-in-out infinite; opacity: .8; }

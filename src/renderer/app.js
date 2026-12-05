@@ -35,6 +35,24 @@ const stage = createStage(canvas, CANVAS_W, CANVAS_H, Math.min(2, window.deviceP
 const sheep = createSheep();
 stage.scene.add(sheep.root);
 
+// 캐릭터 크기 (트레이 메뉴에서 작게/보통/크게)
+const SIZE_SCALE = { small: 0.62, medium: 0.8, large: 1 };
+let appliedSize = null;
+function applySize(size) {
+  const key = SIZE_SCALE[size] ? size : 'small';
+  if (key === appliedSize) return;
+  appliedSize = key;
+  sheep.root.scale.setScalar(SIZE_SCALE[key]);
+  // 서 있을 때 머리 꼭대기에 맞춰 말풍선·카드 높이를 정한다
+  sheep.setFacing(0);
+  sheep.setPose('idle', 0);
+  sheep.root.updateMatrixWorld(true);
+  stage.camera.updateMatrixWorld(true);
+  updateCharRect();
+  const gap = Math.round(window.innerHeight - charRect.top + 4);
+  document.documentElement.style.setProperty('--head-gap', `${gap}px`);
+}
+
 // ---------- 위치 ----------
 let pos = { ...init.position };
 const floorY = () => workArea.y + workArea.height - size.h;
@@ -59,6 +77,7 @@ bridge.onUpdate(announceUpdate);
 bridge.onState((s) => {
   const wasFloor = pos.y === homeY;
   settings = s.settings;
+  applySize(settings.size);
   workArea = s.workArea;
   homeY = floorY();
   if (wasFloor || pos.y > homeY) pos.y = homeY;
@@ -290,6 +309,7 @@ function frame(nowMs) {
   stage.render();
   if (nowMs - lastRect > 200) { updateCharRect(); lastRect = nowMs; }
 }
+applySize(query.get('size') || settings.size);
 requestAnimationFrame(frame);
 
 if (query.get('card')) toggleCard(true);
