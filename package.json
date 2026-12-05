@@ -1,6 +1,6 @@
 {
   "name": "mokja-yang",
-  "productName": "목자 양",
+  "productName": "Mokja Yang",
   "version": "1.0.2",
   "description": "금식수련회까지 D-day를 세어 주는 바탕화면 캐릭터",
   "main": "src/main/main.js",
@@ -15,7 +15,7 @@
   },
   "build": {
     "appId": "kr.ccc.mokjayang",
-    "productName": "목자 양",
+    "productName": "Mokja Yang",
     "artifactName": "mokja-yang-${version}-${os}-${arch}.${ext}",
     "files": [
       "src/**",
@@ -39,7 +39,8 @@
       "category": "public.app-category.lifestyle",
       "identity": null,
       "extendInfo": {
-        "LSUIElement": true
+        "LSUIElement": true,
+        "CFBundleDisplayName": "목자 양"
       }
     },
     "win": {
