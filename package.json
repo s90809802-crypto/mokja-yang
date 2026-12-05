@@ -23,7 +23,6 @@
       "build/icon.png",
       "build/trayTemplate*.png",
       "node_modules/three/build/three.module.js",
-      "node_modules/three/examples/jsm/environments/RoomEnvironment.js",
       "package.json"
     ],
     "mac": {
@@ -32,7 +31,7 @@
       ],
       "icon": "build/icon.png",
       "category": "public.app-category.lifestyle",
-      "identity": null,
+      "identity": "-",
       "extendInfo": { "LSUIElement": true }
     },
     "win": {
@@ -45,7 +44,7 @@
       "createDesktopShortcut": true,
       "shortcutName": "목자 양"
     },
-    "publish": { "provider": "github" }
+    "publish": { "provider": "github", "releaseType": "release" }
   },
   "devDependencies": {
     "electron": "^33.2.0",

@@ -1,6 +1,6 @@
 // 투명 배경 위에 피규어처럼 보이도록 조명·카메라를 세팅
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 
 function blobShadow() {
   const c = document.createElement('canvas');
