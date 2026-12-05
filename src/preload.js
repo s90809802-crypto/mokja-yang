@@ -6,4 +6,7 @@ contextBridge.exposeInMainWorld('pet', {
   setClickThrough: (ignore) => ipcRenderer.send('pet:click-through', ignore),
   hide: () => ipcRenderer.send('pet:hide'),
   onState: (cb) => ipcRenderer.on('pet:state', (_e, s) => cb(s)),
+  onContent: (cb) => ipcRenderer.on('pet:content', (_e, c) => cb(c)),
+  onUpdate: (cb) => ipcRenderer.on('pet:update', (_e, u) => cb(u)),
+  openDownload: () => ipcRenderer.send('pet:open-download'),
 });

@@ -64,3 +64,6 @@ html, body {
 .zzz span:nth-child(3) { font-size: 22px; animation-delay: .8s; }
 @keyframes float { 0%,100% { transform: translateY(0); opacity: .35; } 50% { transform: translateY(-8px); opacity: .95; } }
 .card:not(.hidden) ~ .zzz { opacity: 0; }
+.text-btn.primary { background: #26335c; color: #fffaf1; border-color: #26335c; margin-right: 6px; }
+.text-btn.primary:hover { background: #1c2647; }
+.gone { display: none; }

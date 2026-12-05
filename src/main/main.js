@@ -1,10 +1,22 @@
 // 목자 양 — Electron 메인 프로세스
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, net, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { clampToWorkArea } = require('./geometry.js');
 const Schedule = require('../shared/schedule.js');
-const content = require('../../content.json');
+const { isNewerVersion, validateContent } = require('../shared/remote.js');
+const bundledContent = require('../../content.json');
+
+// 멘트·날짜는 GitHub의 content.json을 읽어 와서, 다시 설치하지 않아도 바뀌게 한다
+const REPO = 's90809802-crypto/mokja-yang';
+const CONTENT_URL = `https://raw.githubusercontent.com/${REPO}/main/content.json`;
+const RELEASES_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+const DOWNLOAD_PAGE = `https://github.com/${REPO}/releases/latest`;
+const CONTENT_EVERY_MS = 3 * 60 * 60 * 1000;
+const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
+
+let content = bundledContent;
+let update = null; // { version }
 
 const WIN_W = 340;
 const WIN_H = 520;
@@ -18,6 +30,49 @@ let tray = null;
 let settings = { visible: true, bubbles: true, autoLaunch: true, firstRun: true };
 
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+const contentCachePath = () => path.join(app.getPath('userData'), 'content-cache.json');
+
+function loadCachedContent() {
+  try {
+    const cached = JSON.parse(fs.readFileSync(contentCachePath(), 'utf8'));
+    if (validateContent(cached)) content = cached;
+  } catch { /* 캐시 없음 */ }
+}
+
+async function fetchJson(url) {
+  const res = await net.fetch(url, { headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'mokja-yang' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function refreshContent() {
+  try {
+    const fresh = await fetchJson(`${CONTENT_URL}?t=${Date.now()}`);
+    if (!validateContent(fresh)) return;
+    if (JSON.stringify(fresh) === JSON.stringify(content)) return;
+    content = fresh;
+    fs.mkdirSync(path.dirname(contentCachePath()), { recursive: true });
+    fs.writeFileSync(contentCachePath(), JSON.stringify(fresh, null, 2));
+    if (win) win.webContents.send('pet:content', content);
+    refreshTray();
+  } catch { /* 오프라인이면 지금 내용 유지 */ }
+}
+
+async function checkForUpdate() {
+  try {
+    const rel = await fetchJson(RELEASES_API);
+    if (isNewerVersion(rel.tag_name, app.getVersion())) {
+      const first = !update;
+      update = { version: String(rel.tag_name).replace(/^v/i, '') };
+      if (win) win.webContents.send('pet:update', update);
+      if (first) refreshTray();
+    }
+  } catch { /* 오프라인 */ }
+}
+
+function openDownloadPage() {
+  shell.openExternal(DOWNLOAD_PAGE);
+}
 
 function loadSettings() {
   try {
@@ -104,6 +159,7 @@ function ddayLabel() {
 function buildMenu() {
   return Menu.buildFromTemplate([
     { label: ddayLabel(), enabled: false },
+    ...(update ? [{ label: `새 버전 받기 (v${update.version})`, click: openDownloadPage }] : []),
     { type: 'separator' },
     {
       label: settings.visible ? '목자 양 숨기기' : '목자 양 보이기',
@@ -160,10 +216,11 @@ ipcMain.on('pet:click-through', (_e, ignore) => {
 
 ipcMain.handle('pet:init', () => {
   const [x, y] = win ? win.getPosition() : [0, 0];
-  return { settings, workArea: workArea(), size: { w: WIN_W, h: WIN_H }, content, position: { x, y } };
+  return { settings, workArea: workArea(), size: { w: WIN_W, h: WIN_H }, content, update, position: { x, y } };
 });
 
 ipcMain.on('pet:hide', () => setVisible(false));
+ipcMain.on('pet:open-download', () => openDownloadPage());
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -172,6 +229,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     if (process.platform === 'darwin' && app.dock) app.dock.hide();
     loadSettings();
+    loadCachedContent();
     if (settings.firstRun) {
       settings.firstRun = false;
       saveSettings();
@@ -179,6 +237,10 @@ if (!app.requestSingleInstanceLock()) {
     applyAutoLaunch();
     createWindow();
     createTray();
+    refreshContent();
+    setInterval(refreshContent, CONTENT_EVERY_MS);
+    setTimeout(checkForUpdate, 20 * 1000);
+    setInterval(checkForUpdate, UPDATE_EVERY_MS);
     screen.on('display-metrics-changed', sendState);
     screen.on('display-added', sendState);
     screen.on('display-removed', sendState);

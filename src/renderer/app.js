@@ -12,13 +12,14 @@ async function fallbackBridge() {
   const workArea = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
   return {
     init: async () => ({ settings: { visible: true, bubbles: true }, workArea, size: { w: 340, h: 520 }, content, position: { x: 0, y: 0 } }),
-    moveTo() {}, setClickThrough() {}, hide() {}, onState() {},
+    moveTo() {}, setClickThrough() {}, hide() {}, onState() {}, onContent() {}, onUpdate() {}, openDownload() {},
   };
 }
 
 const bridge = window.pet || await fallbackBridge();
 const init = await bridge.init();
-const content = init.content;
+let content = init.content;
+let update = init.update || null;
 let settings = init.settings;
 let workArea = init.workArea;
 const size = init.size;
@@ -40,6 +41,20 @@ const floorY = () => workArea.y + workArea.height - size.h;
 let homeY = floorY();
 if (!window.pet) pos = { x: 0, y: 0 };
 else { pos.y = homeY; bridge.moveTo(pos.x, pos.y); }
+
+bridge.onContent((c) => {
+  content = c;
+  if (!$('card').classList.contains('hidden')) fillCard();
+});
+
+function announceUpdate(u) {
+  const isNew = !update;
+  update = u;
+  $('card-update').textContent = `새 버전 받기 (v${u.version})`;
+  $('card-update').classList.remove('gone');
+  if (isNew) setTimeout(() => showBubble(`새 버전(v${u.version})이 나왔어! 나를 눌러서 받아 줘 🐑`, 10000), 3000);
+}
+bridge.onUpdate(announceUpdate);
 
 bridge.onState((s) => {
   const wasFloor = pos.y === homeY;
@@ -67,6 +82,7 @@ function saveUsed(set) {
 let bubbleTimer = null;
 function showBubble(text, ms = 6000) {
   if (!settings.bubbles) return;
+  if (!$('card').classList.contains('hidden')) return;
   $('bubble-text').textContent = text;
   $('bubble').classList.remove('hidden');
   clearTimeout(bubbleTimer);
@@ -179,6 +195,9 @@ function toggleCard(force) {
 }
 $('card-close').addEventListener('click', () => toggleCard(false));
 $('card-hide').addEventListener('click', () => { toggleCard(false); bridge.hide(); });
+$('card-update').addEventListener('click', () => { toggleCard(false); bridge.openDownload(); });
+if (init.update) { update = null; announceUpdate(init.update); }
+if (query.get('update')) { update = null; announceUpdate({ version: query.get('update') }); }
 
 // ---------- 클릭 통과 / 클릭 / 드래그 ----------
 const box = new THREE.Box3();
