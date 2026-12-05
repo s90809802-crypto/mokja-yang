@@ -120,3 +120,58 @@ html, body {
 }
 .pill.break { background: #2e6b3e; }
 .bubble { bottom: calc(var(--head-gap, 222px) + 40px); }
+
+/* ---------- 설정 시트 ---------- */
+.sheet { width: 300px; padding: 12px 14px 14px; text-align: left; z-index: 4; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: #26335c; }
+.tabs { display: flex; gap: 4px; background: #f3e9db; padding: 3px; border-radius: 12px; margin: 8px 0 10px; position: sticky; top: -12px; z-index: 1; }
+.tab { flex: 1; border: 0; background: transparent; padding: 6px 0; border-radius: 9px; font-size: 12px; color: #7a6555; cursor: pointer; font-family: inherit; }
+.tab.on { background: #fff; color: #26335c; font-weight: 700; box-shadow: 0 1px 3px rgba(74,56,44,.15); }
+.pane { display: none; }
+.pane.on { display: block; }
+.label { font-size: 12px; font-weight: 700; color: #4a382c; margin: 12px 0 6px; }
+.label small, .switch-row small { font-weight: 400; color: #9b8572; }
+.list { display: flex; flex-direction: column; gap: 4px; }
+.item { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 10px; background: #faf4ea; font-size: 12.5px; }
+.item.on { background: #e8edf8; outline: 1.5px solid #9fb0d6; }
+.item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.item .dd { font-weight: 700; color: #26335c; font-variant-numeric: tabular-nums; }
+.item .x { border: 0; background: transparent; color: #b19d8a; cursor: pointer; font-size: 15px; padding: 0 2px; }
+.item .x:hover { color: #b3261e; }
+.add-row { display: flex; gap: 6px; align-items: center; }
+.add-row input, .add-row select {
+  flex: 1; min-width: 0; border: 1.5px solid #d9c5ad; border-radius: 10px; padding: 7px 9px; font-size: 13px;
+  font-family: inherit; background: #fff; color: #4a382c; outline: none; -webkit-user-select: text; user-select: text;
+}
+.add-row input:focus, .add-row select:focus { border-color: #26335c; }
+.add-row span { font-size: 12px; color: #7a6555; }
+.q-row { margin-top: 6px; }
+.wide { width: 100%; margin-top: 10px; padding: 8px; }
+.seg { display: flex; gap: 4px; }
+.seg.wrap { flex-wrap: wrap; }
+.seg button {
+  flex: 1; border: 1.5px solid #e3d3bf; background: #fff; border-radius: 10px; padding: 6px 4px; font-size: 12px;
+  color: #4a382c; cursor: pointer; font-family: inherit; line-height: 1.25; min-width: 30%;
+}
+.seg button small { display: block; font-size: 10.5px; color: #9b8572; }
+.seg button.on { border-color: #26335c; background: #26335c; color: #fffaf1; }
+.seg button.on small { color: #c9d2ea; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 12.5px; font-weight: 700; color: #4a382c; cursor: pointer; }
+.switch-row input { display: none; }
+.switch-row i { width: 36px; height: 21px; border-radius: 999px; background: #d9cdbd; position: relative; transition: background .2s; flex: none; }
+.switch-row i::after { content: ""; position: absolute; top: 2.5px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.switch-row input:checked + i { background: #26335c; }
+.switch-row input:checked + i::after { transform: translateX(15px); }
+.slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.slot {
+  aspect-ratio: 1; border: 1.5px dashed #d9c5ad; border-radius: 12px; background: #fff center/contain no-repeat;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 4px; cursor: pointer;
+  font-size: 10.5px; color: #7a6555; position: relative; font-family: inherit;
+}
+.slot.filled { border-style: solid; border-color: #9fb0d6; }
+.slot.busy { opacity: .5; }
+.slot span { background: rgba(255,250,241,.9); border-radius: 6px; padding: 1px 4px; }
+.slot .plus { position: absolute; top: 30%; font-size: 18px; color: #c4ad93; }
+.slot.filled .plus { display: none; }
+.bubble { cursor: pointer; }
+.qt-undo { display: block; margin: 4px auto 0; border: 0; background: transparent; color: #9b8572; font-size: 11px; text-decoration: underline; cursor: pointer; font-family: inherit; }

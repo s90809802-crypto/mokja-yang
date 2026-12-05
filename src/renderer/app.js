@@ -1,6 +1,8 @@
 // 양순장 — 렌더러: 3D 렌더, 행동 루프, 말풍선, 카드(D-day·공지·말씀·QT·타이머), 이름, 쓰다듬기
 import * as THREE from 'three';
 import { createSheep, COSTUME_LIST } from './sheep.js';
+import { createStandee, IMAGE_STATES } from './standee.js';
+import { prepareImage } from './imageprep.js';
 import { createStage } from './stage.js';
 
 const S = window.Schedule;
@@ -14,7 +16,8 @@ async function fallbackBridge() {
   return {
     init: async () => ({ settings: { visible: true, bubbles: true }, workArea, size: { w: 340, h: 520 }, content, position: { x: 0, y: 0 } }),
     moveTo: noop, setClickThrough: noop, hide: noop, onState: noop, onContent: noop, onUpdate: noop,
-    openDownload: noop, focus: noop, onIdle: noop, setCostume: noop,
+    openDownload: noop, focus: noop, onIdle: noop, setCostume: noop, setBubbles: noop, setSize: noop, onOpenSettings: noop,
+    pickImage: async () => null, saveImage: async () => true, clearImage: async () => true,
   };
 }
 
@@ -34,6 +37,11 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 무시 */ } },
 };
 let userName = query.has('name') ? query.get('name') : store.get('name', '');
+const VARIANT = query.get('variant') || init.variant || 'sunjang';
+const PF = window.Prefs;
+const DEFAULT_PREFS = { freq: 'normal', dur: 6000, quiet: { on: false, from: 23, to: 7 }, lines: [], ddays: [], mainId: null, sound: true };
+let prefs = { ...DEFAULT_PREFS, ...store.get('prefs', {}) };
+const savePrefs = () => store.set('prefs', prefs);
 
 // ---------- 3D ----------
 const CANVAS_W = 340, CANVAS_H = 300;
@@ -42,14 +50,16 @@ const stage = createStage(canvas, CANVAS_W, CANVAS_H, Math.min(2, window.deviceP
   target: 1.55, lift: 1.4, distance: 8.6,
 });
 const sheep = createSheep();
-stage.scene.add(sheep.root);
+const standee = createStandee();
+let pet = sheep;
+stage.scene.add(pet.root);
 
 // ---------- 클릭 영역 계산 ----------
 const box = new THREE.Box3();
 const corners = Array.from({ length: 8 }, () => new THREE.Vector3());
 let charRect = { left: 0, top: 0, right: 0, bottom: 0 };
 function updateCharRect() {
-  box.setFromObject(sheep.root.children[0]);
+  box.setFromObject(pet.root.children[0]);
   const { min, max } = box;
   let i = 0;
   for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners[i++].set(x, y, z);
@@ -72,10 +82,10 @@ function applySize(sz) {
   const key = SIZE_SCALE[sz] ? sz : 'small';
   if (key === appliedSize) return;
   appliedSize = key;
-  sheep.root.scale.setScalar(SIZE_SCALE[key]);
-  sheep.setFacing(0);
-  sheep.setPose('idle', 0);
-  sheep.root.updateMatrixWorld(true);
+  pet.root.scale.setScalar(SIZE_SCALE[key]);
+  pet.setFacing(0);
+  pet.setPose('idle', 0);
+  pet.root.updateMatrixWorld(true);
   stage.camera.updateMatrixWorld(true);
   updateCharRect();
   const gap = Math.round(window.innerHeight - charRect.top + 4);
@@ -92,7 +102,7 @@ else { pos.y = homeY; bridge.moveTo(pos.x, pos.y); }
 // ---------- 말풍선 ----------
 const usedKey = () => `used-${S.dayKey(now())}`;
 let bubbleTimer = null;
-function showBubble(text, ms = 6000, force = false) {
+function showBubble(text, ms = prefs.dur, force = false) {
   if (!settings.bubbles && !force) return;
   if (!$('card').classList.contains('hidden') || modalOpen()) return;
   $('bubble-text').textContent = text;
@@ -120,11 +130,13 @@ function lineFor(action) {
     const x = fromList('christmas');
     if (x) return { text: S.addressLine(x, userName, Math.random), ms: 6000 };
   }
+  const mine = PF.pickCustomLine(prefs.lines, Math.random);
+  if (mine && action !== 'sleep') return { text: S.addressLine(mine, userName, Math.random), ms: prefs.dur };
   const used = new Set(store.get(usedKey(), []));
   const a = action === 'walk' ? 'encourage' : action;
   const line = S.pickLine(S.getPhase(d, content), a, content, used, d, Math.random);
   store.set(usedKey(), [...used]);
-  return { text: S.addressLine(line, userName, Math.random), ms: 6000 };
+  return { text: S.addressLine(line, userName, Math.random), ms: prefs.dur };
 }
 function speak(action) {
   const l = lineFor(action);
@@ -141,11 +153,11 @@ let idleAway = false;
 function startAction(action, seconds, { silent = false } = {}) {
   state.action = action;
   state.until = performance.now() + seconds * 1000;
-  sheep.setFacing(0);
+  pet.setFacing(0);
   $('zzz').classList.toggle('hidden', action !== 'sleep');
-  if (!silent && performance.now() >= nextBubbleAt && action !== 'walk') {
+  if (!silent && performance.now() >= nextBubbleAt && action !== 'walk' && !PF.inQuietHours(now(), prefs.quiet)) {
     speak(action);
-    nextBubbleAt = performance.now() + S.nextBubbleDelayMs(Math.random);
+    nextBubbleAt = performance.now() + PF.bubbleDelayMs(prefs.freq, Math.random);
   }
 }
 
@@ -175,7 +187,7 @@ function updateWalk(dt) {
   const dx = state.targetX - pos.x;
   if (Math.abs(dx) < 2) { state.until = 0; return; }
   pos.x += Math.sign(dx) * Math.min(Math.abs(dx), WALK_SPEED * dt);
-  sheep.setFacing(Math.sign(dx));
+  pet.setFacing(Math.sign(dx));
   bridge.moveTo(Math.round(pos.x), Math.round(pos.y));
 }
 
@@ -213,6 +225,7 @@ function tickTimer() {
   if (!timer.mode) return;
   const st = P.pomodoroState(plan, timer.startedAt, Date.now());
   if (st.phase !== timer.lastPhase || st.round !== timer.lastRound) {
+    chime(st.phase === 'focus' ? 'up' : 'down');
     if (st.phase === 'break') {
       startAction('happy', 3, { silent: true });
       showBubble(`${st.round}/${st.rounds} 공부 끝! ${plan.breakMin}분 쉬자. ${fromList('studyDone').split('!').pop().trim() || '물 한 잔 어때?'}`, 10000, true);
@@ -295,12 +308,16 @@ function show(el, on) { el.classList.toggle('gone', !on); }
 function fillCard() {
   const d = now();
   const phase = S.getPhase(d, content);
-  const ev = content.event;
+  const ev = PF.mainEvent(content, prefs.ddays, prefs.mainId);
   const days = S.daysUntil(d, ev.start);
   $('card-name').textContent = ev.name;
-  $('card-when').textContent = `${fmtDay(ev.start)} ~ ${fmtDay(ev.end)}`;
-  $('card-place').textContent = ev.place;
-  if (phase === 'retreat') {
+  $('card-when').textContent = ev.start === ev.end ? fmtDay(ev.start) : `${fmtDay(ev.start)} ~ ${fmtDay(ev.end)}`;
+  $('card-place').textContent = ev.place || '';
+  if (ev.mine) {
+    $('card-badge').textContent = '내 D-day';
+    $('card-dday').textContent = days > 0 ? `D-${days}` : days === 0 ? 'D-DAY' : `D+${-days}`;
+    $('card-left').textContent = days > 0 ? `${days}일 남았어` : days === 0 ? '바로 오늘이야!' : `${-days}일 지났어`;
+  } else if (phase === 'retreat') {
     $('card-badge').textContent = '수련회 진행 중';
     $('card-dday').textContent = `${S.retreatDay(d, content)}일째`;
     $('card-left').textContent = '은혜 받고 있지?';
@@ -322,7 +339,9 @@ function fillCard() {
   $('card-notice-text').textContent = notice || '';
   show($('card-notice'), !!notice);
 
-  const evs = S.upcomingEvents(d, content);
+  const evs = PF.allEvents(d, content, prefs.ddays, 3).filter((e) => !(ev.mine && e.id === prefs.mainId))
+    .concat(ev.mine && S.daysUntil(d, content.event.start) >= 0 ? [{ name: content.event.short, date: content.event.start, days: S.daysUntil(d, content.event.start) }] : [])
+    .sort((a, b) => a.days - b.days).slice(0, 3);
   const evBox = $('card-events');
   evBox.replaceChildren(...evs.map((e) => {
     const row = document.createElement('div');
@@ -344,7 +363,7 @@ function fillCard() {
   show($('card-verse'), !!v);
 
   const qt = qtLabel();
-  $('card-qt').innerHTML = qt.html;
+  $('card-qt').innerHTML = qt.done ? `${qt.html}<button class="qt-undo" data-undo="1">되돌리기</button>` : qt.html;
   $('card-qt').classList.toggle('done', qt.done);
   $('card-timer').innerHTML = timerLabel();
   $('card-timer').classList.toggle('running', !!timer.mode);
@@ -366,12 +385,21 @@ function toggleCard(force) {
 $('card-close').addEventListener('click', () => toggleCard(false));
 $('card-hide').addEventListener('click', () => { toggleCard(false); bridge.hide(); });
 $('card-update').addEventListener('click', () => { toggleCard(false); bridge.openDownload(); });
-$('card-qt').addEventListener('click', checkQT);
+$('card-qt').addEventListener('click', (e) => {
+  if (e.target.dataset.undo) {
+    const days = qtDays();
+    days.delete(S.dayKey(now()));
+    store.set('qtDays', [...days].sort());
+    fillCard();
+    return;
+  }
+  checkQT();
+});
 $('card-timer').addEventListener('click', () => {
   if (timer.mode) { stopTimer(); toggleCard(false); showBubble('뽀모도로 그만! 여기까지도 잘했어.', 4000, true); return; }
   openPomo();
 });
-$('card-rename').addEventListener('click', () => { toggleCard(false); openAsk(); });
+$('card-settings').addEventListener('click', () => openSettings('dday'));
 $('card-costume').addEventListener('click', () => {
   const i = COSTUME_LIST.findIndex((c) => c.key === (settings.costume || 'hoodie'));
   const next = COSTUME_LIST[(i + 1) % COSTUME_LIST.length];
@@ -421,6 +449,7 @@ bridge.onIdle((away) => {
 
 // ---------- 이름 묻기 ----------
 function openAsk() {
+  if (VARIANT === 'custom') document.querySelector('.ask-title').innerHTML = '안녕! 나는 너의 <b>그림펫</b>이야 🐾';
   toggleCard(false);
   hideBubble();
   $('ask-input').value = userName || '';
@@ -479,11 +508,11 @@ function trackPat(x, y) {
 }
 
 // ---------- 클릭 통과 / 클릭 / 드래그 ----------
-const modalOpen = () => !$('ask').classList.contains('hidden') || !$('pomo').classList.contains('hidden');
+const modalOpen = () => ['ask', 'pomo', 'settings'].some((id) => !$(id).classList.contains('hidden'));
 const inRect = (x, y, r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 function overInteractive(x, y) {
   if (inRect(x, y, charRect)) return true;
-  for (const id of ['card', 'ask', 'pomo']) {
+  for (const id of ['card', 'ask', 'pomo', 'settings', 'bubble']) {
     const el = $(id);
     if (!el.classList.contains('hidden') && inRect(x, y, el.getBoundingClientRect())) return true;
   }
@@ -496,6 +525,13 @@ function setIgnore(v) {
   bridge.setClickThrough(v);
 }
 
+const hover = { until: 0 };
+$('bubble').addEventListener('click', hideBubble);
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  for (const id of ['settings', 'pomo', 'ask']) $(id).classList.add('hidden');
+  toggleCard(false);
+});
 const drag = { active: false, moved: false, sx: 0, sy: 0, px: 0, py: 0 };
 window.addEventListener('mousemove', (e) => {
   if (drag.active) {
@@ -510,6 +546,11 @@ window.addEventListener('mousemove', (e) => {
   }
   if (!modalOpen()) setIgnore(!overInteractive(e.clientX, e.clientY));
   trackPat(e.clientX, e.clientY);
+  // 마우스를 올리면 걷다가 멈춰서 쳐다본다 (클릭하기 쉽게)
+  if (inRect(e.clientX, e.clientY, charRect) && !timer.mode) {
+    hover.until = performance.now() + 2500;
+    if (state.action === 'walk') { state.action = 'idle'; state.until = hover.until; pet.setFacing(0); }
+  }
 });
 window.addEventListener('mouseleave', () => { if (!drag.active && !modalOpen()) setIgnore(true); });
 window.addEventListener('mousedown', (e) => {
@@ -518,7 +559,7 @@ window.addEventListener('mousedown', (e) => {
   Object.assign(drag, { active: true, moved: false, sx: e.screenX, sy: e.screenY, px: pos.x, py: pos.y });
   state.action = 'idle';
   state.until = performance.now() + 4000;
-  sheep.setFacing(0);
+  pet.setFacing(0);
 });
 window.addEventListener('mouseup', () => {
   if (!drag.active) return;
@@ -526,6 +567,269 @@ window.addEventListener('mouseup', () => {
   if (!drag.moved) toggleCard();
   else state.until = performance.now() + 2500;
 });
+
+// ---------- 캐릭터 바꾸기 (원래 캐릭터 ↔ 내 그림) ----------
+let images = { ...(init.images || {}) };
+async function useCharacter() {
+  const want = VARIANT === 'custom' && images.base ? standee : sheep;
+  if (want === standee) await standee.setImages(images);
+  if (want !== pet) {
+    stage.scene.remove(pet.root);
+    pet = want;
+    stage.scene.add(pet.root);
+  }
+  appliedSize = null;
+  applySize(settings.size);
+}
+
+// ---------- 작은 알림음 ----------
+let audio = null;
+function chime(kind = 'up') {
+  if (!prefs.sound) return;
+  try {
+    audio ||= new AudioContext();
+    const notes = kind === 'up' ? [659.25, 880] : [880, 659.25];
+    notes.forEach((f, i) => {
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const t0 = audio.currentTime + i * 0.16;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.45);
+      o.connect(g).connect(audio.destination);
+      o.start(t0);
+      o.stop(t0 + 0.5);
+    });
+  } catch { /* 소리 못 냄 */ }
+}
+
+// ---------- 설정 창 ----------
+let settingsTab = 'dday';
+function openSettings(tab = settingsTab) {
+  toggleCard(false);
+  hideBubble();
+  for (const id of ['ask', 'pomo']) $(id).classList.add('hidden');
+  $('settings').classList.remove('hidden');
+  setIgnore(false);
+  bridge.focus();
+  selectTab(tab);
+}
+function closeSettings() { $('settings').classList.add('hidden'); }
+function selectTab(tab) {
+  settingsTab = tab;
+  for (const b of document.querySelectorAll('.tab')) b.classList.toggle('on', b.dataset.tab === tab);
+  for (const p of document.querySelectorAll('.pane')) p.classList.toggle('on', p.dataset.pane === tab);
+  ({ dday: renderDday, bubble: renderBubble, pomo: renderPomoPane, character: renderCharacter })[tab]();
+}
+for (const b of document.querySelectorAll('.tab')) b.addEventListener('click', () => selectTab(b.dataset.tab));
+$('settings-close').addEventListener('click', closeSettings);
+bridge.onOpenSettings((tab) => openSettings(tab || 'dday'));
+
+function itemRow({ text, sub, on, onPick, onDelete }) {
+  const row = document.createElement('div');
+  row.className = `item${on ? ' on' : ''}`;
+  const g = document.createElement('span');
+  g.className = 'grow';
+  g.textContent = text;
+  if (onPick) g.addEventListener('click', onPick);
+  row.append(g);
+  if (sub) { const b = document.createElement('b'); b.className = 'dd'; b.textContent = sub; row.append(b); }
+  if (onDelete) {
+    const x = document.createElement('button');
+    x.className = 'x';
+    x.setAttribute('aria-label', `${text} 지우기`);
+    x.textContent = '×';
+    x.addEventListener('click', onDelete);
+    row.append(x);
+  }
+  return row;
+}
+const ddLabel = (iso) => { const n = S.daysUntil(now(), iso); return n > 0 ? `D-${n}` : n === 0 ? 'D-DAY' : `D+${-n}`; };
+
+// D-day
+function renderDday() {
+  const box = $('dday-list');
+  const rows = [itemRow({
+    text: `⛪ ${content.event.name}`, sub: ddLabel(content.event.start), on: !prefs.mainId,
+    onPick: () => { prefs.mainId = null; savePrefs(); renderDday(); },
+  })];
+  for (const e of prefs.ddays) {
+    rows.push(itemRow({
+      text: `${e.name} · ${fmtDay(e.date)}`, sub: ddLabel(e.date), on: prefs.mainId === e.id,
+      onPick: () => { prefs.mainId = e.id; savePrefs(); renderDday(); },
+      onDelete: () => {
+        prefs.ddays = prefs.ddays.filter((x) => x.id !== e.id);
+        if (prefs.mainId === e.id) prefs.mainId = null;
+        savePrefs(); renderDday();
+      },
+    }));
+  }
+  box.replaceChildren(...rows);
+  if (!$('dday-date').value) $('dday-date').value = S.dayKey(new Date(Date.now() + 7 * 86400000));
+}
+$('dday-add').addEventListener('click', () => {
+  const e = { id: `d${Date.now()}`, name: $('dday-name').value.trim(), date: $('dday-date').value };
+  if (!PF.validDday(e)) { $('dday-error').textContent = '이름과 날짜를 모두 넣어 줘!'; return; }
+  prefs.ddays = [...prefs.ddays, e].slice(-20);
+  if (prefs.ddays.length === 1) prefs.mainId = e.id;
+  savePrefs();
+  $('dday-name').value = '';
+  $('dday-error').textContent = '';
+  renderDday();
+});
+for (const id of ['dday-name', 'dday-date']) $(id).addEventListener('input', () => { $('dday-error').textContent = ''; });
+
+// 말풍선
+function segSelect(id, value, onPick) {
+  for (const b of $(id).querySelectorAll('button')) {
+    b.classList.toggle('on', String(b.dataset.v) === String(value));
+    b.onclick = () => onPick(b.dataset.v);
+  }
+}
+const hourLabel = (h) => `${h < 12 ? '오전' : '오후'} ${h % 12 === 0 ? 12 : h % 12}시`;
+for (const id of ['q-from', 'q-to']) {
+  $(id).replaceChildren(...Array.from({ length: 24 }, (_, h) => new Option(hourLabel(h), h)));
+}
+function renderBubble() {
+  $('b-on').checked = settings.bubbles;
+  segSelect('b-freq', prefs.freq, (v) => { prefs.freq = v; savePrefs(); nextBubbleAt = performance.now() + PF.bubbleDelayMs(v, Math.random); renderBubble(); });
+  segSelect('b-dur', prefs.dur, (v) => { prefs.dur = Number(v); savePrefs(); renderBubble(); });
+  $('q-on').checked = prefs.quiet.on;
+  $('q-from').value = prefs.quiet.from;
+  $('q-to').value = prefs.quiet.to;
+  $('q-from').disabled = $('q-to').disabled = !prefs.quiet.on;
+  $('q-desc').textContent = prefs.quiet.on ? `(${hourLabel(prefs.quiet.from)}~${hourLabel(prefs.quiet.to)} 말 안 걸기)` : '(수업·잠자는 시간 등)';
+  $('my-lines').replaceChildren(...prefs.lines.map((l, i) => itemRow({
+    text: `💬 ${l}`,
+    onDelete: () => { prefs.lines = prefs.lines.filter((_, j) => j !== i); savePrefs(); renderBubble(); },
+  })));
+}
+$('b-on').addEventListener('change', () => { settings.bubbles = $('b-on').checked; bridge.setBubbles(settings.bubbles); });
+$('q-on').addEventListener('change', () => { prefs.quiet = { ...prefs.quiet, on: $('q-on').checked }; savePrefs(); renderBubble(); });
+for (const id of ['q-from', 'q-to']) {
+  $(id).addEventListener('change', () => {
+    prefs.quiet = { ...prefs.quiet, from: Number($('q-from').value), to: Number($('q-to').value) };
+    savePrefs(); renderBubble();
+  });
+}
+function addLine() {
+  const v = $('line-input').value.trim();
+  if (!v) return;
+  prefs.lines = [...prefs.lines, v].slice(-30);
+  savePrefs();
+  $('line-input').value = '';
+  renderBubble();
+}
+$('line-add').addEventListener('click', addLine);
+$('line-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) addLine(); });
+$('b-preview').addEventListener('click', () => {
+  closeSettings();
+  const l = lineFor('encourage');
+  showBubble(l.text, prefs.dur, true);
+});
+
+// 뽀모도로
+let sdraft = { ...plan };
+function renderPomoPane() {
+  sdraft = { ...plan };
+  paintPomo();
+  $('p-sound').checked = prefs.sound;
+}
+function paintPomo() {
+  for (const k of Object.keys(POMO_STEP)) $(`s-${k}`).textContent = sdraft[k];
+  const t = P.totalMinutes(sdraft);
+  $('s-total').textContent = `총 ${t >= 60 ? `${Math.floor(t / 60)}시간 ` : ''}${t % 60 ? `${t % 60}분` : ''}`.trim();
+  $('p-start').textContent = timer.mode ? '지금 하던 건 그만하고 새로 시작' : '이 설정으로 시작';
+}
+for (const btn of document.querySelectorAll('[data-skey]')) {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.skey;
+    sdraft = P.clampPlan({ ...sdraft, [k]: sdraft[k] + Number(btn.dataset.step) * POMO_STEP[k] });
+    plan = { ...sdraft };
+    store.set('pomoPlan', plan);
+    paintPomo();
+  });
+}
+$('p-sound').addEventListener('change', () => { prefs.sound = $('p-sound').checked; savePrefs(); if (prefs.sound) chime('up'); });
+$('p-start').addEventListener('click', () => { closeSettings(); startPomodoro(sdraft); });
+
+// 캐릭터
+function renderCharacter() {
+  const custom = VARIANT === 'custom';
+  show($('img-block'), custom);
+  show($('costume-block'), pet === sheep);
+  if (custom) {
+    $('img-slots').replaceChildren(...IMAGE_STATES.map(([key, label]) => {
+      const b = document.createElement('button');
+      b.className = `slot${images[key] ? ' filled' : ''}`;
+      if (images[key]) b.style.backgroundImage = `url(${images[key]})`;
+      b.innerHTML = `<i class="plus">＋</i><span>${label}</span>`;
+      b.title = images[key] ? `${label} 바꾸기` : `${label} 넣기`;
+      b.addEventListener('click', () => pickFor(key, b));
+      return b;
+    }));
+    show($('img-reset'), !!images.base);
+  }
+  segSelect('c-size', settings.size || 'small', (v) => { settings.size = v; bridge.setSize(v); appliedSize = null; applySize(v); renderCharacter(); });
+  $('c-costume').replaceChildren(...COSTUME_LIST.map((c) => {
+    const b = document.createElement('button');
+    b.textContent = c.label;
+    b.dataset.v = c.key;
+    return b;
+  }));
+  segSelect('c-costume', settings.costume || 'hoodie', (v) => { settings.costume = v; sheep.setCostume(v); bridge.setCostume(v); renderCharacter(); });
+  $('c-name').value = userName || '';
+}
+async function pickFor(key, slot) {
+  $('img-error').textContent = '';
+  if (key !== 'base' && !images.base) { $('img-error').textContent = '기본 그림을 먼저 넣어 줘!'; return; }
+  const r = await bridge.pickImage();
+  bridge.focus();
+  if (!r) return;
+  if (r.error) { $('img-error').textContent = r.error; return; }
+  slot.classList.add('busy');
+  try {
+    const png = await prepareImage(r.dataUrl);
+    await bridge.saveImage(key, png);
+    images = { ...images, [key]: png };
+    await useCharacter();
+    renderCharacter();
+    if (key === 'base') react('happy', 3, '짜잔! 새 모습 어때? 🐾');
+  } catch (err) {
+    $('img-error').textContent = err.message || '그림을 처리하지 못했어요';
+  } finally {
+    slot.classList.remove('busy');
+  }
+}
+$('img-reset').addEventListener('click', async () => {
+  await bridge.clearImage('all');
+  images = {};
+  await useCharacter();
+  renderCharacter();
+});
+$('c-name-save').addEventListener('click', () => {
+  const v = $('c-name').value.trim();
+  userName = v;
+  store.set('name', v);
+  store.set('asked', true);
+  closeSettings();
+  if (v) react('happy', 3, `${S.nameCall(v)}! 앞으로 이렇게 부를게 😊`);
+});
+
+// 위치 기억하기
+let lastSavedX = null;
+setInterval(() => {
+  if (Math.round(pos.x) !== lastSavedX) { lastSavedX = Math.round(pos.x); store.set('posX', lastSavedX); }
+}, 5000);
+{
+  const savedX = store.get('posX', null);
+  if (window.pet && typeof savedX === 'number') {
+    pos.x = Math.min(Math.max(savedX, workArea.x), workArea.x + workArea.width - size.w);
+    bridge.moveTo(Math.round(pos.x), Math.round(pos.y));
+  }
+}
 
 // ---------- 루프 ----------
 let last = performance.now();
@@ -552,16 +856,18 @@ function frame(nowMs) {
   if (!drag.active) {
     if (nowMs >= state.until) chooseNext();
     if (state.action === 'walk') updateWalk(dt);
-    else if (nowMs >= nextBubbleAt && !['sleep', 'study'].includes(state.action) && settings.bubbles && !timer.mode) {
+    else if (nowMs >= nextBubbleAt && !['sleep', 'study'].includes(state.action) && settings.bubbles && !timer.mode && !PF.inQuietHours(now(), prefs.quiet)) {
       speak(state.action);
-      nextBubbleAt = nowMs + S.nextBubbleDelayMs(Math.random);
+      nextBubbleAt = nowMs + PF.bubbleDelayMs(prefs.freq, Math.random);
     }
   }
-  sheep.setPose(drag.active && drag.moved ? 'walk' : state.action, state.t);
+  pet.setPose(drag.active && drag.moved ? 'walk' : (hover.until > nowMs && state.action === 'idle' ? 'idle' : state.action), state.t);
   stage.render();
   if (nowMs - lastRect > 200) { updateCharRect(); lastRect = nowMs; }
 }
 sheep.setCostume(query.get('costume') || settings.costume);
+if (query.get('img')) images = { base: query.get('img') };
+await useCharacter();
 sheep.setOutfit(S.outfitFor(now(), content));
 applySize(query.get('size') || settings.size);
 requestAnimationFrame(frame);
@@ -574,5 +880,6 @@ if (query.get('ask')) openAsk();
 if (query.get('bubble')) { nextBubbleAt = Infinity; showBubble(query.get('bubble'), 1e9, true); }
 if (query.get('hearts')) setTimeout(hearts, 300);
 if (query.get('pomo')) openPomo();
+if (query.get('settings')) openSettings(query.get('settings'));
 if (query.get('pomoRun')) { startPomodoro({ rounds: 4, focusMin: 25, breakMin: 5 }); if (query.get('pomoRun') === 'break') timer.startedAt -= 26 * 60e3; }
 window.__ready = true;

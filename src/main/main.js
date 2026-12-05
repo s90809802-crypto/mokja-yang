@@ -1,6 +1,9 @@
 // 양순장 — Electron 메인 프로세스
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, net, shell, powerMonitor, globalShortcut } = require('electron');
 const { execFile } = require('node:child_process');
+const { dialog } = require('electron');
+const pkg = require('../../package.json');
+const CUSTOM = pkg.petVariant === 'custom'; // 우성님 전용 그림펫
 const path = require('node:path');
 const fs = require('node:fs');
 const { clampToWorkArea } = require('./geometry.js');
@@ -171,6 +174,9 @@ function buildMenu() {
     { label: ddayLabel(), enabled: false },
     ...(update ? [{ label: `새 버전 받기 (v${update.version})`, click: openDownloadPage }] : []),
     { type: 'separator' },
+    ...(CUSTOM ? [{ label: '내 그림으로 바꾸기…', click: () => openSettings('character') }] : []),
+    { label: '설정…', click: () => openSettings('dday') },
+    { type: 'separator' },
     {
       label: settings.visible ? '양순장 숨기기' : '양순장 보이기',
       accelerator: HIDE_KEY,
@@ -213,7 +219,7 @@ function buildMenu() {
 function refreshTray() {
   if (!tray) return;
   tray.setContextMenu(buildMenu());
-  tray.setToolTip(`양순장 · ${ddayLabel()}`);
+  tray.setToolTip(`${CUSTOM ? '그림펫' : '양순장'} · ${ddayLabel()}`);
 }
 
 // 실제로 화면에 보일지: 사용자가 숨기지 않았고, 회의 중이 아니고, 잠깐 숨기기 시간이 아닐 때
@@ -255,6 +261,51 @@ function checkMeeting() {
 }
 
 // 5분 넘게 아무 입력이 없으면 자리 비움
+// ---------- 내 그림 (그림펫 전용) ----------
+const IMAGE_STATES = ['base', 'study', 'sleep', 'happy'];
+const imageDir = () => path.join(app.getPath('userData'), 'images');
+function loadImages() {
+  const out = {};
+  for (const k of IMAGE_STATES) {
+    try { out[k] = `data:image/png;base64,${fs.readFileSync(path.join(imageDir(), `${k}.png`)).toString('base64')}`; } catch { /* 없음 */ }
+  }
+  return out;
+}
+ipcMain.handle('pet:pick-image', async () => {
+  app.focus({ steal: true });
+  const r = await dialog.showOpenDialog({
+    title: '캐릭터로 쓸 그림 고르기',
+    properties: ['openFile'],
+    filters: [{ name: '그림', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const file = r.filePaths[0];
+  const ext = path.extname(file).slice(1).toLowerCase().replace('jpg', 'jpeg');
+  if (ext === 'heic') {
+    const img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) return { error: '이 사진 형식은 열 수 없어요. PNG나 JPG로 바꿔서 넣어 주세요.' };
+    return { dataUrl: img.toDataURL() };
+  }
+  const buf = fs.readFileSync(file);
+  if (buf.length > 25 * 1024 * 1024) return { error: '그림이 너무 커요 (25MB 이하로 넣어 주세요).' };
+  return { dataUrl: `data:image/${ext};base64,${buf.toString('base64')}` };
+});
+ipcMain.handle('pet:save-image', (_e, state, dataUrl) => {
+  if (!IMAGE_STATES.includes(state) || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return false;
+  fs.mkdirSync(imageDir(), { recursive: true });
+  fs.writeFileSync(path.join(imageDir(), `${state}.png`), Buffer.from(dataUrl.split(',')[1], 'base64'));
+  return true;
+});
+ipcMain.handle('pet:clear-image', (_e, state) => {
+  const list = state === 'all' ? IMAGE_STATES : [state];
+  for (const k of list) { try { fs.unlinkSync(path.join(imageDir(), `${k}.png`)); } catch { /* 없음 */ } }
+  return true;
+});
+function openSettings(tab) {
+  if (!settings.visible) setVisible(true);
+  if (win) win.webContents.send('pet:open-settings', tab);
+}
+
 let away = false;
 function checkIdle() {
   const nowAway = powerMonitor.getSystemIdleTime() >= 300;
@@ -286,12 +337,14 @@ ipcMain.on('pet:click-through', (_e, ignore) => {
 
 ipcMain.handle('pet:init', () => {
   const [x, y] = win ? win.getPosition() : [0, 0];
-  return { settings, workArea: workArea(), size: { w: WIN_W, h: WIN_H }, content, update, position: { x, y } };
+  return { settings, workArea: workArea(), size: { w: WIN_W, h: WIN_H }, content, update, position: { x, y }, variant: CUSTOM ? 'custom' : 'sunjang', images: CUSTOM ? loadImages() : {} };
 });
 
 ipcMain.on('pet:hide', () => setVisible(false));
 ipcMain.on('pet:open-download', () => openDownloadPage());
 ipcMain.on('pet:set-costume', (_e, key) => setCostume(key));
+ipcMain.on('pet:set-bubbles', (_e, on) => { settings.bubbles = !!on; saveSettings(); applyVisibility(); refreshTray(); });
+ipcMain.on('pet:set-size', (_e, size) => { if (['small', 'medium', 'large'].includes(size)) { settings.size = size; saveSettings(); applyVisibility(); refreshTray(); } });
 ipcMain.on('pet:focus', () => { if (win) { win.setFocusable(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) {
@@ -311,8 +364,10 @@ if (!app.requestSingleInstanceLock()) {
     createTray();
     refreshContent();
     setInterval(refreshContent, CONTENT_EVERY_MS);
-    setTimeout(checkForUpdate, 20 * 1000);
-    setInterval(checkForUpdate, UPDATE_EVERY_MS);
+    if (!CUSTOM) {
+      setTimeout(checkForUpdate, 20 * 1000);
+      setInterval(checkForUpdate, UPDATE_EVERY_MS);
+    }
     setInterval(checkMeeting, 10 * 1000);
     setInterval(checkIdle, 10 * 1000);
     try { globalShortcut.register(HIDE_KEY, () => setVisible(!settings.visible)); } catch { /* 다른 앱이 사용 중 */ }

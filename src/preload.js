@@ -11,5 +11,11 @@ contextBridge.exposeInMainWorld('pet', {
   openDownload: () => ipcRenderer.send('pet:open-download'),
   focus: () => ipcRenderer.send('pet:focus'),
   setCostume: (key) => ipcRenderer.send('pet:set-costume', key),
+  pickImage: () => ipcRenderer.invoke('pet:pick-image'),
+  setBubbles: (on) => ipcRenderer.send('pet:set-bubbles', on),
+  setSize: (size) => ipcRenderer.send('pet:set-size', size),
+  saveImage: (state, dataUrl) => ipcRenderer.invoke('pet:save-image', state, dataUrl),
+  clearImage: (state) => ipcRenderer.invoke('pet:clear-image', state),
+  onOpenSettings: (cb) => ipcRenderer.on('pet:open-settings', (_e, tab) => cb(tab)),
   onIdle: (cb) => ipcRenderer.on('pet:idle', (_e, a) => cb(a)),
 });
