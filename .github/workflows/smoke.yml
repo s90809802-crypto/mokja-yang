@@ -1,0 +1,23 @@
+name: smoke-mac
+on: workflow_dispatch
+jobs:
+  smoke:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx electron-builder --mac dir --arm64 --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Launch app and check it stays alive
+        run: |
+          APP=$(ls -d dist/mac-arm64/*.app | head -1)
+          echo "APP=$APP"
+          EXE=$(ls "$APP/Contents/MacOS/" | head -1)
+          sw_vers
+          ( "$APP/Contents/MacOS/$EXE" > run.log 2>&1 & echo $! > pid )
+          sleep 15
+          if kill -0 $(cat pid) 2>/dev/null; then echo "ALIVE after 15s"; kill $(cat pid); else echo "DIED"; fi
+          echo "---- log ----"; cat run.log | head -80
+          ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | head
