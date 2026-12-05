@@ -5,7 +5,9 @@ html, body {
   -webkit-user-select: none; user-select: none;
   color: #4a382c;
 }
-#stage { position: absolute; left: 0; bottom: 0; width: 340px; height: 300px; }
+#stage { position: absolute; left: 0; bottom: 0; width: 340px; height: 300px; pointer-events: none; z-index: 0; }
+.bubble, .card, .zzz, .hearts { z-index: 2; }
+.ask { z-index: 3; }
 
 .hidden { opacity: 0; pointer-events: none; transform: translateY(6px) scale(0.96); }
 

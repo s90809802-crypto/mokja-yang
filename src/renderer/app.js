@@ -400,7 +400,7 @@ function submitAsk() {
 $('ask-ok').addEventListener('click', submitAsk);
 $('ask-later').addEventListener('click', closeAsk);
 $('ask-input').addEventListener('input', () => { $('ask-error').textContent = ''; });
-$('ask-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitAsk(); });
+$('ask-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) submitAsk(); });
 
 // ---------- 쓰다듬기 하트 ----------
 function hearts() {
@@ -500,6 +500,9 @@ function frame(nowMs) {
     tickTimer();
     if (timer.mode && !$('card').classList.contains('hidden')) $('card-timer').innerHTML = timerLabel();
   }
+  const panelOpen = !$('card').classList.contains('hidden') || !$('ask').classList.contains('hidden');
+  if (panelOpen && state.action === 'walk') { state.action = 'idle'; state.until = nowMs + 2000; }
+  if (panelOpen && nowMs >= state.until) state.until = nowMs + 2000;
   if (!drag.active) {
     if (nowMs >= state.until) chooseNext();
     if (state.action === 'walk') updateWalk(dt);

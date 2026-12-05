@@ -1,7 +1,7 @@
 {
   "name": "mokja-yang",
   "productName": "Yang Sunjang",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "금식수련회 D-day를 세고 순원들을 챙겨 주는 바탕화면 캐릭터 양순장",
   "main": "src/main/main.js",
   "author": "건양대 CCC",
