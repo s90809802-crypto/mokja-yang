@@ -175,3 +175,40 @@ html, body {
 .slot.filled .plus { display: none; }
 .bubble { cursor: pointer; }
 .qt-undo { display: block; margin: 4px auto 0; border: 0; background: transparent; color: #9b8572; font-size: 11px; text-decoration: underline; cursor: pointer; font-family: inherit; }
+
+/* ---------- 뽀모도로 멈춤 단추 ---------- */
+.pill { display: flex; align-items: center; gap: 6px; padding-right: 6px; }
+.pill.paused { background: #7a6555; }
+.pill-btn { border: 0; background: rgba(255,255,255,.18); color: #fffaf1; width: 22px; height: 22px; border-radius: 50%; font-size: 10px; cursor: pointer; padding: 0; line-height: 22px; }
+.pill-btn:hover { background: rgba(255,255,255,.32); }
+.timer-stop { display: block; margin: 3px auto 0; border: 0; background: transparent; color: #9b8572; font-size: 11px; text-decoration: underline; cursor: pointer; font-family: inherit; }
+.tab { font-size: 11.5px; }
+
+/* ---------- 소리 ---------- */
+.vol-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12.5px; font-weight: 700; color: #4a382c; }
+.vol-row input { flex: 1; accent-color: #26335c; }
+.snd-list { display: flex; flex-direction: column; gap: 8px; }
+.snd { background: #faf4ea; border-radius: 12px; padding: 8px 9px; }
+.snd.off { opacity: .55; }
+.snd-head { display: flex; align-items: center; gap: 6px; }
+.snd-head .nm { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; color: #26335c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.round-btn { border: 0; width: 26px; height: 26px; border-radius: 50%; background: #26335c; color: #fffaf1; cursor: pointer; font-size: 11px; flex: none; }
+.round-btn.playing { background: #b3261e; }
+.mini-switch { border: 1.5px solid #d9c5ad; background: #fff; border-radius: 999px; font-size: 10.5px; padding: 2px 7px; cursor: pointer; color: #7a6555; font-family: inherit; }
+.mini-switch.on { background: #2e6b3e; border-color: #2e6b3e; color: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.chips button { border: 1.5px solid #e3d3bf; background: #fff; border-radius: 999px; padding: 3px 8px; font-size: 11px; color: #4a382c; cursor: pointer; font-family: inherit; }
+.chips button.on { background: #26335c; border-color: #26335c; color: #fffaf1; }
+.snd-row2 { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 11.5px; color: #7a6555; }
+.snd-row2 select { border: 1.5px solid #d9c5ad; border-radius: 8px; padding: 3px 4px; font-size: 11.5px; font-family: inherit; background: #fff; color: #4a382c; }
+.snd-row2 input[type=range] { flex: 1; accent-color: #26335c; }
+.snd-tip { text-align: left; margin-top: 8px; line-height: 1.5; }
+.line-snd { border: 1.5px solid #d9c5ad; border-radius: 8px; padding: 2px 3px; font-size: 11px; max-width: 92px; font-family: inherit; background: #fff; color: #4a382c; }
+
+.x.armed { color: #b3261e; font-size: 11px; font-weight: 700; }
+
+.item.pickable { cursor: pointer; transition: background .15s; }
+.item.pickable:hover { background: #f1e6d6; }
+.item.pickable.on:hover { background: #dde4f4; }
+.item .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #c9b49c; flex: none; box-sizing: border-box; }
+.item.on .dot { border-color: #26335c; background: radial-gradient(#26335c 45%, #fff 50%); }

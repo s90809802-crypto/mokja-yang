@@ -15,6 +15,7 @@
 <script src="../shared/pomodoro.js"></script>
 <script src="../shared/imagecore.js"></script>
 <script src="../shared/prefs.js"></script>
+<script src="../shared/sounds.js"></script>
 </head>
 <body>
   <div id="bubble" class="bubble hidden"><span id="bubble-text"></span></div>
@@ -80,6 +81,7 @@
       <button class="tab" data-tab="dday" role="tab">D-day</button>
       <button class="tab" data-tab="bubble" role="tab">말풍선</button>
       <button class="tab" data-tab="pomo" role="tab">뽀모도로</button>
+      <button class="tab" data-tab="sound" role="tab">소리</button>
       <button class="tab" data-tab="character" role="tab">캐릭터</button>
     </div>
 
@@ -129,6 +131,18 @@
       <button id="p-start" class="text-btn primary wide">이 설정으로 시작</button>
     </section>
 
+    <section class="pane" data-pane="sound">
+      <label class="switch-row"><span>소리 켜기</span><input id="snd-on" type="checkbox"><i></i></label>
+      <div class="vol-row"><span>전체 크기</span><input id="snd-vol" type="range" min="0" max="1" step="0.05"></div>
+      <label class="switch-row"><span>조용한 시간엔 소리 끄기</span><input id="snd-quiet" type="checkbox"><i></i></label>
+      <label class="switch-row"><span>공부 시간엔 뽀모도로 소리만</span><input id="snd-focus" type="checkbox"><i></i></label>
+      <div class="label">내 소리 <small>(음성 메모·mp3 등, 여러 개 넣을 수 있어요)</small></div>
+      <div id="snd-list" class="snd-list"></div>
+      <div id="snd-error" class="ask-error"></div>
+      <button id="snd-add" class="text-btn primary wide">＋ 소리 파일 넣기</button>
+      <div class="ask-sub snd-tip">소리마다 언제 울릴지 골라 주세요. 같은 때에 여러 소리가 있으면 그중 하나를 골라 틀어요. 특정 말풍선에 소리를 붙이려면 <b>말풍선</b> 탭의 ‘내가 듣고 싶은 말’에서 고르면 돼요.</div>
+    </section>
+
     <section class="pane" data-pane="character">
       <div id="img-block">
         <div class="label">내 그림으로 바꾸기 <small>(흰 배경은 자동으로 지워요)</small></div>
@@ -150,7 +164,7 @@
     </section>
   </div>
 
-  <div id="pill" class="pill hidden"><span id="pill-text"></span></div>
+  <div id="pill" class="pill hidden"><span id="pill-text"></span><button id="pill-pause" class="pill-btn" aria-label="잠시 멈춤">⏸</button><button id="pill-stop" class="pill-btn" aria-label="그만하기">⏹</button></div>
   <div id="hearts" class="hearts"></div>
   <div id="zzz" class="zzz hidden"><span>z</span><span>z</span><span>Z</span></div>
   <canvas id="stage"></canvas>

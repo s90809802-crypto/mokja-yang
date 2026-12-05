@@ -4,6 +4,7 @@ const { execFile } = require('node:child_process');
 const { dialog } = require('electron');
 const pkg = require('../../package.json');
 const CUSTOM = pkg.petVariant === 'custom'; // 우성님 전용 그림펫
+let customLook = false; // 지금 내 그림 캐릭터인지 (화면에서 알려 줌)
 const path = require('node:path');
 const fs = require('node:fs');
 const { clampToWorkArea } = require('./geometry.js');
@@ -186,12 +187,13 @@ function buildMenu() {
       label: Date.now() < snoozeUntil ? '잠깐 숨기는 중… (다시 보이기)' : '1시간 동안 숨기기',
       click: () => (Date.now() < snoozeUntil ? (snoozeUntil = 0, applyVisibility(), refreshTray()) : snooze(60)),
     },
-    {
+    // 내 그림을 캐릭터로 쓰는 동안에는 옷 갈아입히기가 의미 없으니 숨긴다
+    ...(customLook ? [] : [{
       label: '옷 갈아입히기',
       submenu: COSTUMES.map(([key, label]) => ({
         label, type: 'radio', checked: settings.costume === key, click: () => setCostume(key),
       })),
-    },
+    }]),
     {
       label: '크기',
       submenu: [['small', '작게'], ['medium', '보통'], ['large', '크게']].map(([key, label]) => ({
@@ -290,6 +292,45 @@ ipcMain.handle('pet:pick-image', async () => {
   if (buf.length > 25 * 1024 * 1024) return { error: '그림이 너무 커요 (25MB 이하로 넣어 주세요).' };
   return { dataUrl: `data:image/${ext};base64,${buf.toString('base64')}` };
 });
+// ---------- 내 소리 파일 ----------
+const soundDir = () => path.join(app.getPath('userData'), 'sounds');
+const SOUND_EXTS = ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'webm', 'flac'];
+const SOUND_MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', webm: 'audio/webm', flac: 'audio/flac' };
+const safeId = (id) => typeof id === 'string' && /^s[0-9a-z]{4,30}$/.test(id);
+ipcMain.handle('pet:pick-sounds', async () => {
+  app.focus({ steal: true });
+  const r = await dialog.showOpenDialog({
+    title: '소리 파일 고르기 (여러 개 골라도 돼요)',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: '소리', extensions: SOUND_EXTS }],
+  });
+  if (r.canceled) return [];
+  fs.mkdirSync(soundDir(), { recursive: true });
+  const out = [];
+  for (const file of r.filePaths.slice(0, 20)) {
+    const ext = path.extname(file).slice(1).toLowerCase();
+    const name = path.basename(file);
+    if (!SOUND_EXTS.includes(ext)) { out.push({ name, error: '지원하지 않는 형식' }); continue; }
+    const st = fs.statSync(file);
+    if (st.size > 15 * 1024 * 1024) { out.push({ name, error: '15MB보다 커요' }); continue; }
+    const id = `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    fs.copyFileSync(file, path.join(soundDir(), `${id}.${ext}`));
+    out.push({ id, name, ext });
+  }
+  return out;
+});
+ipcMain.handle('pet:load-sound', (_e, id, ext) => {
+  if (!safeId(id) || !SOUND_EXTS.includes(ext)) return null;
+  try {
+    const buf = fs.readFileSync(path.join(soundDir(), `${id}.${ext}`));
+    return `data:${SOUND_MIME[ext]};base64,${buf.toString('base64')}`;
+  } catch { return null; }
+});
+ipcMain.handle('pet:delete-sound', (_e, id, ext) => {
+  if (!safeId(id) || !SOUND_EXTS.includes(ext)) return false;
+  try { fs.unlinkSync(path.join(soundDir(), `${id}.${ext}`)); } catch { /* 없음 */ }
+  return true;
+});
 ipcMain.handle('pet:save-image', (_e, state, dataUrl) => {
   if (!IMAGE_STATES.includes(state) || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return false;
   fs.mkdirSync(imageDir(), { recursive: true });
@@ -343,6 +384,7 @@ ipcMain.handle('pet:init', () => {
 ipcMain.on('pet:hide', () => setVisible(false));
 ipcMain.on('pet:open-download', () => openDownloadPage());
 ipcMain.on('pet:set-costume', (_e, key) => setCostume(key));
+ipcMain.on('pet:custom-look', (_e, on) => { customLook = !!on; refreshTray(); });
 ipcMain.on('pet:set-bubbles', (_e, on) => { settings.bubbles = !!on; saveSettings(); applyVisibility(); refreshTray(); });
 ipcMain.on('pet:set-size', (_e, size) => { if (['small', 'medium', 'large'].includes(size)) { settings.size = size; saveSettings(); applyVisibility(); refreshTray(); } });
 ipcMain.on('pet:focus', () => { if (win) { win.setFocusable(true); win.focus(); } });

@@ -16,8 +16,8 @@ async function fallbackBridge() {
   return {
     init: async () => ({ settings: { visible: true, bubbles: true }, workArea, size: { w: 340, h: 520 }, content, position: { x: 0, y: 0 } }),
     moveTo: noop, setClickThrough: noop, hide: noop, onState: noop, onContent: noop, onUpdate: noop,
-    openDownload: noop, focus: noop, onIdle: noop, setCostume: noop, setBubbles: noop, setSize: noop, onOpenSettings: noop,
-    pickImage: async () => null, saveImage: async () => true, clearImage: async () => true,
+    openDownload: noop, focus: noop, onIdle: noop, setCostume: noop, setBubbles: noop, setSize: noop, setCustomLook: noop, onOpenSettings: noop,
+    pickImage: async () => null, pickSounds: async () => [], loadSound: async () => null, deleteSound: async () => true, saveImage: async () => true, clearImage: async () => true,
   };
 }
 
@@ -39,9 +39,65 @@ const store = {
 let userName = query.has('name') ? query.get('name') : store.get('name', '');
 const VARIANT = query.get('variant') || init.variant || 'sunjang';
 const PF = window.Prefs;
-const DEFAULT_PREFS = { freq: 'normal', dur: 6000, quiet: { on: false, from: 23, to: 7 }, lines: [], ddays: [], mainId: null, sound: true };
+const DEFAULT_PREFS = { freq: 'normal', dur: 6000, quiet: { on: false, from: 23, to: 7 }, lines: [], ddays: [], mainId: null, sound: true,
+  sounds: [], lineSounds: {}, snd: { on: true, vol: 0.8, quiet: true, focus: true } };
 let prefs = { ...DEFAULT_PREFS, ...store.get('prefs', {}) };
+prefs.sounds = (prefs.sounds || []).map((x) => window.Sounds.normalizeSound(x));
+prefs.snd = { ...DEFAULT_PREFS.snd, ...(prefs.snd || {}) };
 const savePrefs = () => store.set('prefs', prefs);
+
+// ---------- 내 소리 재생 ----------
+const SD = window.Sounds;
+const soundUrls = new Map();
+let nowPlaying = null;
+let lastSoundAt = 0;
+const soundLastAt = {};
+const appStartedAt = Date.now();
+async function soundUrl(s) {
+  if (!soundUrls.has(s.id)) soundUrls.set(s.id, await bridge.loadSound(s.id, s.ext));
+  return soundUrls.get(s.id);
+}
+function stopSound() {
+  if (nowPlaying) { try { nowPlaying.pause(); } catch { /* 이미 멈춤 */ } nowPlaying = null; }
+  for (const b of document.querySelectorAll('.round-btn.playing')) { b.classList.remove('playing'); b.textContent = '▶'; }
+}
+// preview: 설정 창에서 미리 듣기 (켜짐/조용한 시간과 상관없이)
+async function playSound(s, force = false, preview = false) {
+  if (!s) return false;
+  if (!preview) {
+    if (!prefs.snd.on || !settings.visible) return false;
+    if (prefs.snd.quiet && PF.inQuietHours(now(), prefs.quiet)) return false;
+    if (!force && Date.now() - lastSoundAt < 2500) return false;
+  }
+  lastSoundAt = Date.now();
+  soundLastAt[s.id] = Date.now();
+  const url = await soundUrl(s);
+  if (!url) return false;
+  stopSound();
+  const a = new Audio(url);
+  a.volume = Math.min(1, prefs.snd.vol * s.vol);
+  nowPlaying = a;
+  a.addEventListener('ended', () => { if (nowPlaying === a) stopSound(); });
+  a.play().catch(() => {});
+  return a;
+}
+// 상황에 맞는 소리를 하나 골라 튼다. 튼 소리가 있으면 true
+function fireSound(event) {
+  if (prefs.snd.focus && typeof timer !== 'undefined' && timer.mode === 'focus' && !timer.clock.pausedAt && !['focus', 'brk', 'done'].includes(event)) return false;
+  const s = SD.pickSound(prefs.sounds, event, Math.random);
+  if (!s) return false;
+  if (Date.now() - lastSoundAt < 2500 && !['focus', 'brk', 'done'].includes(event)) return false;
+  playSound(s, true);
+  return true;
+}
+setInterval(() => {
+  const due = SD.dueByInterval(prefs.sounds, soundLastAt, appStartedAt, Date.now());
+  if (!due.length) return;
+  for (const d of due) soundLastAt[d.id] = Date.now();
+  if (prefs.snd.focus && timer.mode === 'focus' && !timer.clock.pausedAt) return;
+  playSound(due[Math.floor(Math.random() * due.length)]);
+}, 20000);
+setTimeout(() => fireSound('hello'), 1500);
 
 // ---------- 3D ----------
 const CANVAS_W = 340, CANVAS_H = 300;
@@ -102,13 +158,17 @@ else { pos.y = homeY; bridge.moveTo(pos.x, pos.y); }
 // ---------- 말풍선 ----------
 const usedKey = () => `used-${S.dayKey(now())}`;
 let bubbleTimer = null;
-function showBubble(text, ms = prefs.dur, force = false) {
+function showBubble(text, ms = prefs.dur, force = false, meta = null) {
   if (!settings.bubbles && !force) return;
   if (!$('card').classList.contains('hidden') || modalOpen()) return;
   $('bubble-text').textContent = text;
   $('bubble').classList.remove('hidden');
   clearTimeout(bubbleTimer);
   bubbleTimer = setTimeout(hideBubble, ms);
+  // 소리: 이 말에 붙인 소리 → 내 말 소리 → 말풍선 소리
+  const lineSnd = meta && meta.line ? window.Sounds.soundForLine(prefs.lineSounds, prefs.sounds, meta.line) : null;
+  if (lineSnd) playSound(lineSnd, true);
+  else if (!(meta && meta.mine && fireSound('mine'))) fireSound('bubble');
 }
 function hideBubble() { $('bubble').classList.add('hidden'); }
 
@@ -131,7 +191,7 @@ function lineFor(action) {
     if (x) return { text: S.addressLine(x, userName, Math.random), ms: 6000 };
   }
   const mine = PF.pickCustomLine(prefs.lines, Math.random);
-  if (mine && action !== 'sleep') return { text: S.addressLine(mine, userName, Math.random), ms: prefs.dur };
+  if (mine && action !== 'sleep') return { text: S.addressLine(mine, userName, Math.random), ms: prefs.dur, meta: { mine: true, line: mine } };
   const used = new Set(store.get(usedKey(), []));
   const a = action === 'walk' ? 'encourage' : action;
   const line = S.pickLine(S.getPhase(d, content), a, content, used, d, Math.random);
@@ -140,7 +200,7 @@ function lineFor(action) {
 }
 function speak(action) {
   const l = lineFor(action);
-  showBubble(l.text, l.ms);
+  showBubble(l.text, l.ms, false, l.meta || null);
 }
 
 let nextBubbleAt = performance.now() + 8000; // 처음 켰을 때 8초 뒤 인사
@@ -155,6 +215,7 @@ function startAction(action, seconds, { silent = false } = {}) {
   state.until = performance.now() + seconds * 1000;
   pet.setFacing(0);
   $('zzz').classList.toggle('hidden', action !== 'sleep');
+  if (action === 'happy' || action === 'celebrate') fireSound('happy');
   if (!silent && performance.now() >= nextBubbleAt && action !== 'walk' && !PF.inQuietHours(now(), prefs.quiet)) {
     speak(action);
     nextBubbleAt = performance.now() + PF.bubbleDelayMs(prefs.freq, Math.random);
@@ -166,6 +227,7 @@ function chooseNext() {
   sheep.setOutfit(S.outfitFor(d, content));
   const forced = query.get('pose');
   if (forced) return startAction(forced, 3600, { silent: true });
+  if (timer.mode && timer.clock.pausedAt) return startAction('idle', 30, { silent: true });
   if (timer.mode === 'focus') return startAction('study', 30, { silent: true });
   if (timer.mode === 'break') return startAction('rest', 30, { silent: true });
   if (idleAway && !timer.mode) return startAction('sleep', 30, { silent: true });
@@ -199,11 +261,13 @@ function react(action, seconds, text) {
 // ---------- 뽀모도로 (반복 횟수·공부·휴식 시간 설정) ----------
 const P = window.Pomodoro;
 let plan = P.clampPlan(store.get('pomoPlan', P.DEFAULT_PLAN));
-const timer = { mode: null, startedAt: 0, lastPhase: null, lastRound: 0 };
+const timer = { mode: null, clock: P.startTimer(0), lastPhase: null, lastRound: 0 };
+const pomoState = () => P.timerState(plan, timer.clock, Date.now());
 function startPomodoro(p) {
   plan = P.clampPlan(p);
   store.set('pomoPlan', plan);
-  Object.assign(timer, { mode: 'focus', startedAt: Date.now(), lastPhase: 'focus', lastRound: 1 });
+  Object.assign(timer, { mode: 'focus', clock: P.startTimer(Date.now()), lastPhase: 'focus', lastRound: 1 });
+  if (!fireSound('focus')) chime('up');
   react('study', 30, `좋아! ${plan.focusMin}분 공부 · ${plan.breakMin}분 휴식 × ${plan.rounds}번, 같이 해 보자 📚`);
   updatePill();
 }
@@ -212,20 +276,43 @@ function stopTimer() {
   state.until = 0;
   updatePill();
 }
-function updatePill(st = timer.mode ? P.pomodoroState(plan, timer.startedAt, Date.now()) : null) {
+function updatePill(st = timer.mode ? pomoState() : null) {
   const pill = $('pill');
   if (!st || st.phase === 'done') { pill.classList.add('hidden'); return; }
   pill.classList.remove('hidden');
   pill.classList.toggle('break', st.phase === 'break');
-  $('pill-text').textContent = st.phase === 'focus'
-    ? `📚 공부 ${P.formatMs(st.remainingMs)} 남음 · ${st.round}/${st.rounds}`
-    : `☕ 휴식 ${P.formatMs(st.remainingMs)} 남음 · 다음 ${st.round + 1}/${st.rounds}`;
+  pill.classList.toggle('paused', st.paused);
+  const what = st.phase === 'focus' ? `공부 ${P.formatMs(st.remainingMs)} 남음 · ${st.round}/${st.rounds}` : `휴식 ${P.formatMs(st.remainingMs)} 남음 · 다음 ${st.round + 1}/${st.rounds}`;
+  $('pill-text').textContent = st.paused ? `⏸ 멈춤 · ${what}` : `${st.phase === 'focus' ? '📚' : '☕'} ${what}`;
+  $('pill-pause').textContent = st.paused ? '▶' : '⏸';
+  $('pill-pause').setAttribute('aria-label', st.paused ? '이어서 하기' : '잠시 멈춤');
 }
+function togglePause() {
+  if (!timer.mode) return;
+  if (timer.clock.pausedAt) {
+    timer.clock = P.resumeTimer(timer.clock, Date.now());
+    react(timer.mode === 'focus' ? 'study' : 'rest', 30, timer.mode === 'focus' ? '다시 시작! 집중 모드 📚' : '휴식 이어서 할게 ☕');
+  } else {
+    timer.clock = P.pauseTimer(timer.clock, Date.now());
+    react('idle', 30, '잠깐 멈췄어. 준비되면 ▶ 눌러 줘!');
+  }
+  updatePill();
+  if (!$('card').classList.contains('hidden')) fillCard();
+}
+function stopPomodoro() {
+  stopTimer();
+  toggleCard(false);
+  showBubble('뽀모도로 그만! 여기까지도 잘했어.', 4000, true);
+}
+$('pill-pause').addEventListener('click', togglePause);
+$('pill-stop').addEventListener('click', stopPomodoro);
 function tickTimer() {
   if (!timer.mode) return;
-  const st = P.pomodoroState(plan, timer.startedAt, Date.now());
+  const st = pomoState();
+  if (st.paused) { updatePill(st); return; }
   if (st.phase !== timer.lastPhase || st.round !== timer.lastRound) {
-    chime(st.phase === 'focus' ? 'up' : 'down');
+    const ev = st.phase === 'focus' ? 'focus' : st.phase === 'break' ? 'brk' : 'done';
+    if (!fireSound(ev)) chime(st.phase === 'focus' ? 'up' : 'down');
     if (st.phase === 'break') {
       startAction('happy', 3, { silent: true });
       showBubble(`${st.round}/${st.rounds} 공부 끝! ${plan.breakMin}분 쉬자. ${fromList('studyDone').split('!').pop().trim() || '물 한 잔 어때?'}`, 10000, true);
@@ -246,7 +333,9 @@ function tickTimer() {
 }
 function timerLabel() {
   if (!timer.mode) return `🍅 뽀모도로<br>${plan.focusMin}분 × ${plan.rounds}번`;
-  return '⏹ 뽀모도로<br>누르면 그만';
+  const st = pomoState();
+  const stop = '<button class="timer-stop" data-stop="1">그만하기</button>';
+  return st.paused ? `▶ 이어서 하기<br>${P.formatMs(st.remainingMs)} 남음${stop}` : `⏸ 잠시 멈춤<br>${P.formatMs(st.remainingMs)} 남음${stop}`;
 }
 
 // 뽀모도로 설정 창
@@ -395,8 +484,9 @@ $('card-qt').addEventListener('click', (e) => {
   }
   checkQT();
 });
-$('card-timer').addEventListener('click', () => {
-  if (timer.mode) { stopTimer(); toggleCard(false); showBubble('뽀모도로 그만! 여기까지도 잘했어.', 4000, true); return; }
+$('card-timer').addEventListener('click', (e) => {
+  if (timer.mode && e.target.dataset.stop) { stopPomodoro(); return; }
+  if (timer.mode) { togglePause(); return; }
   openPomo();
 });
 $('card-settings').addEventListener('click', () => openSettings('dday'));
@@ -503,6 +593,7 @@ function trackPat(x, y) {
     pat.dist = 0;
     pat.cooldown = t + 6000;
     hearts();
+    fireSound('pat');
     react('happy', 2.5, fromList('pat') || '헤헤');
   }
 }
@@ -512,7 +603,7 @@ const modalOpen = () => ['ask', 'pomo', 'settings'].some((id) => !$(id).classLis
 const inRect = (x, y, r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 function overInteractive(x, y) {
   if (inRect(x, y, charRect)) return true;
-  for (const id of ['card', 'ask', 'pomo', 'settings', 'bubble']) {
+  for (const id of ['card', 'ask', 'pomo', 'settings', 'bubble', 'pill']) {
     const el = $(id);
     if (!el.classList.contains('hidden') && inRect(x, y, el.getBoundingClientRect())) return true;
   }
@@ -564,7 +655,7 @@ window.addEventListener('mousedown', (e) => {
 window.addEventListener('mouseup', () => {
   if (!drag.active) return;
   drag.active = false;
-  if (!drag.moved) toggleCard();
+  if (!drag.moved) { fireSound('click'); toggleCard(); }
   else state.until = performance.now() + 2500;
 });
 
@@ -580,6 +671,9 @@ async function useCharacter() {
   }
   appliedSize = null;
   applySize(settings.size);
+  // 내 그림 캐릭터일 때는 옷 바꾸기를 모두 감춘다 (카드 단추, 설정, 메뉴 막대)
+  show($('card-costume'), pet === sheep);
+  bridge.setCustomLook(pet === standee);
 }
 
 // ---------- 작은 알림음 ----------
@@ -621,7 +715,7 @@ function selectTab(tab) {
   settingsTab = tab;
   for (const b of document.querySelectorAll('.tab')) b.classList.toggle('on', b.dataset.tab === tab);
   for (const p of document.querySelectorAll('.pane')) p.classList.toggle('on', p.dataset.pane === tab);
-  ({ dday: renderDday, bubble: renderBubble, pomo: renderPomoPane, character: renderCharacter })[tab]();
+  ({ dday: renderDday, bubble: renderBubble, pomo: renderPomoPane, sound: renderSound, character: renderCharacter })[tab]();
 }
 for (const b of document.querySelectorAll('.tab')) b.addEventListener('click', () => selectTab(b.dataset.tab));
 $('settings-close').addEventListener('click', closeSettings);
@@ -633,7 +727,18 @@ function itemRow({ text, sub, on, onPick, onDelete }) {
   const g = document.createElement('span');
   g.className = 'grow';
   g.textContent = text;
-  if (onPick) g.addEventListener('click', onPick);
+  if (onPick) {
+    // 줄 전체를 눌러서 고를 수 있게 (글자만 눌러야 하던 문제)
+    row.classList.add('pickable');
+    row.setAttribute('role', 'radio');
+    row.setAttribute('aria-checked', on ? 'true' : 'false');
+    row.tabIndex = 0;
+    const dot = document.createElement('i');
+    dot.className = 'dot';
+    row.append(dot);
+    row.addEventListener('click', (e) => { if (!e.target.closest('.x, select')) onPick(); });
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); } });
+  }
   row.append(g);
   if (sub) { const b = document.createElement('b'); b.className = 'dd'; b.textContent = sub; row.append(b); }
   if (onDelete) {
@@ -658,13 +763,19 @@ function renderDday() {
   for (const e of prefs.ddays) {
     rows.push(itemRow({
       text: `${e.name} · ${fmtDay(e.date)}`, sub: ddLabel(e.date), on: prefs.mainId === e.id,
-      onPick: () => { prefs.mainId = e.id; savePrefs(); renderDday(); },
+      onPick: () => { prefs.mainId = e.id; savePrefs(); renderDday(); if (!$('card').classList.contains('hidden')) fillCard(); },
       onDelete: () => {
         prefs.ddays = prefs.ddays.filter((x) => x.id !== e.id);
         if (prefs.mainId === e.id) prefs.mainId = null;
         savePrefs(); renderDday();
       },
     }));
+  }
+  if (!prefs.ddays.length) {
+    const tip = document.createElement('div');
+    tip.className = 'ask-sub';
+    tip.textContent = '아래에서 D-day를 추가하면, 여기서 눌러서 큰 숫자로 보여 줄 것을 바꿀 수 있어요.';
+    rows.push(tip);
   }
   box.replaceChildren(...rows);
   if (!$('dday-date').value) $('dday-date').value = S.dayKey(new Date(Date.now() + 7 * 86400000));
@@ -701,10 +812,32 @@ function renderBubble() {
   $('q-to').value = prefs.quiet.to;
   $('q-from').disabled = $('q-to').disabled = !prefs.quiet.on;
   $('q-desc').textContent = prefs.quiet.on ? `(${hourLabel(prefs.quiet.from)}~${hourLabel(prefs.quiet.to)} 말 안 걸기)` : '(수업·잠자는 시간 등)';
-  $('my-lines').replaceChildren(...prefs.lines.map((l, i) => itemRow({
-    text: `💬 ${l}`,
-    onDelete: () => { prefs.lines = prefs.lines.filter((_, j) => j !== i); savePrefs(); renderBubble(); },
-  })));
+  $('my-lines').replaceChildren(...prefs.lines.map((l, i) => {
+    const row = itemRow({
+      text: `💬 ${l}`,
+      onDelete: () => {
+        prefs.lines = prefs.lines.filter((_, j) => j !== i);
+        delete prefs.lineSounds[l];
+        savePrefs(); renderBubble();
+      },
+    });
+    if (prefs.sounds.length) {
+      // 이 말이 나올 때 틀 소리
+      const sel = document.createElement('select');
+      sel.className = 'line-snd';
+      sel.title = '이 말이 나올 때 틀 소리';
+      sel.append(new Option('🔇 소리 없음', ''), ...prefs.sounds.map((x) => new Option(`🔊 ${x.name}`, x.id)));
+      sel.value = prefs.lineSounds[l] || '';
+      sel.addEventListener('change', () => {
+        if (sel.value) prefs.lineSounds[l] = sel.value; else delete prefs.lineSounds[l];
+        savePrefs();
+        const x = prefs.sounds.find((y) => y.id === sel.value);
+        if (x) playSound(x, true, true);
+      });
+      row.insertBefore(sel, row.lastChild);
+    }
+    return row;
+  }));
 }
 $('b-on').addEventListener('change', () => { settings.bubbles = $('b-on').checked; bridge.setBubbles(settings.bubbles); });
 $('q-on').addEventListener('change', () => { prefs.quiet = { ...prefs.quiet, on: $('q-on').checked }; savePrefs(); renderBubble(); });
@@ -818,6 +951,112 @@ $('c-name-save').addEventListener('click', () => {
   if (v) react('happy', 3, `${S.nameCall(v)}! 앞으로 이렇게 부를게 😊`);
 });
 
+// 소리
+const EVERY_LABEL = (m) => (m === 0 ? '안 함' : m < 60 ? `${m}분마다` : `${m / 60}시간마다`);
+function renderSound() {
+  $('snd-on').checked = prefs.snd.on;
+  $('snd-vol').value = prefs.snd.vol;
+  $('snd-quiet').checked = prefs.snd.quiet;
+  $('snd-focus').checked = prefs.snd.focus;
+  const list = $('snd-list');
+  if (!prefs.sounds.length) {
+    const empty = document.createElement('div');
+    empty.className = 'ask-sub';
+    empty.textContent = '아직 넣은 소리가 없어요. 아이폰 음성 메모(m4a)나 mp3, wav 파일을 넣어 보세요.';
+    list.replaceChildren(empty);
+    return;
+  }
+  list.replaceChildren(...prefs.sounds.map((x) => {
+    const card = document.createElement('div');
+    card.className = `snd${x.enabled ? '' : ' off'}`;
+    const head = document.createElement('div');
+    head.className = 'snd-head';
+    const play = document.createElement('button');
+    play.className = 'round-btn';
+    play.textContent = '▶';
+    play.setAttribute('aria-label', `${x.name} 미리 듣기`);
+    play.addEventListener('click', async () => {
+      if (play.classList.contains('playing')) { stopSound(); return; }
+      const a = await playSound(x, true, true);
+      if (a) { play.classList.add('playing'); play.textContent = '■'; }
+    });
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = x.name;
+    nm.title = x.name;
+    const on = document.createElement('button');
+    on.className = `mini-switch${x.enabled ? ' on' : ''}`;
+    on.textContent = x.enabled ? '켜짐' : '꺼짐';
+    on.addEventListener('click', () => { x.enabled = !x.enabled; savePrefs(); renderSound(); });
+    const del = document.createElement('button');
+    del.className = 'x icon-btn';
+    del.textContent = '×';
+    del.setAttribute('aria-label', `${x.name} 지우기`);
+    del.addEventListener('click', async () => {
+      if (!confirmDelete(del)) return;
+      await bridge.deleteSound(x.id, x.ext);
+      prefs.sounds = prefs.sounds.filter((y) => y.id !== x.id);
+      for (const k of Object.keys(prefs.lineSounds)) if (prefs.lineSounds[k] === x.id) delete prefs.lineSounds[k];
+      soundUrls.delete(x.id);
+      savePrefs(); renderSound();
+    });
+    head.append(play, nm, on, del);
+
+    const chips = document.createElement('div');
+    chips.className = 'chips';
+    for (const [k, label] of SD.EVENTS) {
+      const c = document.createElement('button');
+      c.textContent = label;
+      c.classList.toggle('on', x.on.includes(k));
+      c.addEventListener('click', () => {
+        x.on = x.on.includes(k) ? x.on.filter((y) => y !== k) : [...x.on, k];
+        c.classList.toggle('on', x.on.includes(k));
+        savePrefs();
+      });
+      chips.append(c);
+    }
+
+    const row2 = document.createElement('div');
+    row2.className = 'snd-row2';
+    const ev = document.createElement('select');
+    ev.title = '정해진 간격마다 틀기';
+    ev.append(...SD.EVERY.map((m) => new Option(`⏰ ${EVERY_LABEL(m)}`, m)));
+    ev.value = x.every;
+    ev.addEventListener('change', () => { x.every = Number(ev.value); soundLastAt[x.id] = Date.now(); savePrefs(); });
+    const vol = document.createElement('input');
+    vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = x.vol;
+    vol.title = '이 소리 크기';
+    vol.addEventListener('change', () => { x.vol = Number(vol.value); savePrefs(); });
+    row2.append(ev, document.createTextNode('🔈'), vol);
+    card.append(head, chips, row2);
+    return card;
+  }));
+}
+// 지우기 단추는 한 번 더 눌러야 지운다 (실수 방지)
+function confirmDelete(btn) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = '1';
+  btn.textContent = '지울까?';
+  btn.classList.add('armed');
+  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '×'; btn.classList.remove('armed'); } }, 2500);
+  return false;
+}
+$('snd-on').addEventListener('change', () => { prefs.snd.on = $('snd-on').checked; if (!prefs.snd.on) stopSound(); savePrefs(); });
+$('snd-vol').addEventListener('input', () => { prefs.snd.vol = Number($('snd-vol').value); if (nowPlaying) nowPlaying.volume = prefs.snd.vol; savePrefs(); });
+$('snd-quiet').addEventListener('change', () => { prefs.snd.quiet = $('snd-quiet').checked; savePrefs(); });
+$('snd-focus').addEventListener('change', () => { prefs.snd.focus = $('snd-focus').checked; savePrefs(); });
+$('snd-add').addEventListener('click', async () => {
+  $('snd-error').textContent = '';
+  const got = await bridge.pickSounds();
+  bridge.focus();
+  const bad = got.filter((g) => g.error);
+  const good = got.filter((g) => !g.error).map((g) => SD.normalizeSound({ ...g, on: prefs.sounds.length ? [] : ['happy'] }));
+  prefs.sounds = [...prefs.sounds, ...good].slice(0, 30);
+  savePrefs();
+  if (bad.length) $('snd-error').textContent = bad.map((b) => `${b.name}: ${b.error}`).join(' / ');
+  renderSound();
+});
+
 // 위치 기억하기
 let lastSavedX = null;
 setInterval(() => {
@@ -888,5 +1127,5 @@ if (query.get('bubble')) { nextBubbleAt = Infinity; showBubble(query.get('bubble
 if (query.get('hearts')) setTimeout(hearts, 300);
 if (query.get('pomo')) openPomo();
 if (query.get('settings')) openSettings(query.get('settings'));
-if (query.get('pomoRun')) { startPomodoro({ rounds: 4, focusMin: 25, breakMin: 5 }); if (query.get('pomoRun') === 'break') timer.startedAt -= 26 * 60e3; }
+if (query.get('pomoRun')) { startPomodoro({ rounds: 4, focusMin: 25, breakMin: 5 }); if (query.get('pomoRun') === 'break') timer.clock.startedAt -= 26 * 60e3; }
 window.__ready = true;

@@ -39,7 +39,16 @@
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
-  const api = { LIMITS, DEFAULT_PLAN, clampPlan, pomodoroState, totalMinutes, formatMs };
+  // 잠시 멈춤을 지원하는 타이머: 멈춘 시간만큼 시작 시각을 뒤로 민다
+  const startTimer = (now) => ({ startedAt: now, pausedMs: 0, pausedAt: 0 });
+  const pauseTimer = (t, now) => (t.pausedAt ? t : { ...t, pausedAt: now });
+  const resumeTimer = (t, now) => (t.pausedAt ? { ...t, pausedMs: t.pausedMs + (now - t.pausedAt), pausedAt: 0 } : t);
+  function timerState(plan, t, now) {
+    const st = pomodoroState(plan, t.startedAt + t.pausedMs, t.pausedAt || now);
+    return { ...st, paused: !!t.pausedAt };
+  }
+
+  const api = { LIMITS, DEFAULT_PLAN, clampPlan, pomodoroState, totalMinutes, formatMs, startTimer, pauseTimer, resumeTimer, timerState };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Pomodoro = api;
 })(typeof window !== 'undefined' ? window : globalThis);
