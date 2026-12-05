@@ -21,9 +21,10 @@ export async function prepareImage(dataUrl, { maxSide = 640, outline = 12 } = {}
   g.drawImage(img, 0, 0, w, h);
   let data = g.getImageData(0, 0, w, h);
   let px = data.data;
+  const orig = px;
   if (!IC.hasTransparency(px)) px = IC.removeBackground(px, w, h, 40);
   // 몸통 속(흰 부분)이 같이 지워지거나 원래 투명하면 흰색으로 채운다
-  px = IC.fillHoles(px, w, h, Math.max(3, Math.round(Math.max(w, h) / 90)));
+  px = IC.fillHoles(px, w, h, Math.max(3, Math.round(Math.max(w, h) / 90)), orig);
   const box = IC.alphaBounds(px, w, h);
   if (!box) throw new Error('그림에서 캐릭터를 찾지 못했어요');
 

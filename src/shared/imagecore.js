@@ -96,7 +96,8 @@
 
   // 선으로 둘러싸인 안쪽(선에 r픽셀 이하 틈이 있어도)을 흰색으로 채운다.
   // 흰 몸통이 배경과 함께 지워지거나, 안이 투명한 PNG일 때 캐릭터 속이 비어 보이는 문제를 막는다.
-  function fillHoles(data, w, h, r = 6) {
+  // orig: 배경 지우기 전 그림. 주면 안쪽은 흰색이 아니라 원래 색으로 되살린다
+  function fillHoles(data, w, h, r = 6, orig = null) {
     const fg = new Uint8Array(w * h);
     for (let p = 0; p < w * h; p++) fg[p] = data[p * 4 + 3] > 20 ? 1 : 0;
     const closed = morph(morph(fg, w, h, r, true), w, h, r, false);
@@ -118,6 +119,10 @@
       if (outside[p]) continue;
       const i = p * 4, a = data[i + 3] / 255;
       if (a >= 1) continue;
+      if (orig && orig[i + 3] > 200) {
+        out[i] = orig[i]; out[i + 1] = orig[i + 1]; out[i + 2] = orig[i + 2]; out[i + 3] = 255;
+        continue;
+      }
       out[i] = Math.round(data[i] * a + 255 * (1 - a));
       out[i + 1] = Math.round(data[i + 1] * a + 255 * (1 - a));
       out[i + 2] = Math.round(data[i + 2] * a + 255 * (1 - a));
