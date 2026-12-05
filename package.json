@@ -1,8 +1,8 @@
 {
   "name": "mokja-yang",
-  "productName": "Mokja Yang",
+  "productName": "Yang Sunjang",
   "version": "1.1.0",
-  "description": "금식수련회까지 D-day를 세어 주는 바탕화면 캐릭터",
+  "description": "금식수련회 D-day를 세고 순원들을 챙겨 주는 바탕화면 캐릭터 양순장",
   "main": "src/main/main.js",
   "author": "건양대 CCC",
   "license": "MIT",
@@ -15,8 +15,8 @@
   },
   "build": {
     "appId": "kr.ccc.mokjayang",
-    "productName": "Mokja Yang",
-    "artifactName": "mokja-yang-${version}-${os}-${arch}.${ext}",
+    "productName": "Yang Sunjang",
+    "artifactName": "yang-sunjang-${version}-${os}-${arch}.${ext}",
     "files": [
       "src/**",
       "content.json",
@@ -40,7 +40,8 @@
       "identity": null,
       "extendInfo": {
         "LSUIElement": true,
-        "CFBundleDisplayName": "목자 양"
+        "CFBundleDisplayName": "양순장",
+        "CFBundleName": "양순장"
       }
     },
     "win": {
@@ -58,7 +59,7 @@
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
-      "shortcutName": "목자 양"
+      "shortcutName": "양순장"
     },
     "publish": {
       "provider": "github",

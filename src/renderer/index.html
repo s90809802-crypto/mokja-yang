@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
-<title>목자 양</title>
+<title>양순장</title>
 <script type="importmap">
 { "imports": {
   "three": "../../node_modules/three/build/three.module.js",
@@ -16,23 +16,45 @@
 <body>
   <div id="bubble" class="bubble hidden"><span id="bubble-text"></span></div>
 
-  <div id="card" class="card hidden" role="dialog" aria-label="금식수련회 D-day">
+  <div id="card" class="card hidden" role="dialog" aria-label="양순장 카드">
     <div class="card-top">
       <span id="card-badge" class="badge"></span>
       <button id="card-close" class="icon-btn" aria-label="닫기">×</button>
     </div>
     <div id="card-dday" class="dday"></div>
     <div id="card-left" class="left"></div>
+    <div class="row">
+      <button id="card-qt" class="chip"></button>
+      <button id="card-timer" class="chip"></button>
+    </div>
     <div id="card-name" class="name"></div>
     <div id="card-when" class="when"></div>
     <div id="card-place" class="when"></div>
     <div id="card-note" class="note"></div>
+
+    <div id="card-notice" class="section notice gone"><b>📢 순장님 공지</b><span id="card-notice-text"></span></div>
+    <div id="card-events" class="section events gone"></div>
+    <div id="card-verse" class="section verse gone"><span id="card-verse-text"></span><b id="card-verse-ref"></b></div>
+
     <div class="card-actions">
       <button id="card-update" class="text-btn primary gone"></button>
       <button id="card-hide" class="text-btn">잠깐 숨기기</button>
+      <button id="card-rename" class="text-btn ghost">이름 바꾸기</button>
     </div>
   </div>
 
+  <div id="ask" class="card ask hidden" role="dialog" aria-label="이름 묻기">
+    <div class="ask-title">안녕! 나는 <b>양순장</b>이야 🐑</div>
+    <div class="ask-sub">내가 뭐라고 불러 줄까?</div>
+    <input id="ask-input" maxlength="10" placeholder="이름 (예: 서윤)" autocomplete="off">
+    <div id="ask-error" class="ask-error"></div>
+    <div class="card-actions">
+      <button id="ask-ok" class="text-btn primary">좋아!</button>
+      <button id="ask-later" class="text-btn">나중에</button>
+    </div>
+  </div>
+
+  <div id="hearts" class="hearts"></div>
   <div id="zzz" class="zzz hidden"><span>z</span><span>z</span><span>Z</span></div>
   <canvas id="stage"></canvas>
   <script type="module" src="app.js"></script>

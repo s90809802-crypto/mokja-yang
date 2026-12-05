@@ -72,7 +72,72 @@
     return Math.floor(15 * 60e3 + rng() * 5 * 60e3);
   }
 
-  const api = { getPhase, daysUntil, retreatDay, pickAction, pickLine, nextBubbleDelayMs };
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function dayKey(date) {
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  // 받침이 있으면 '아', 없으면 '야' (서윤아 / 희재야)
+  function nameCall(name) {
+    const n = (name || '').trim();
+    if (!n) return '';
+    const code = n.charCodeAt(n.length - 1);
+    if (code < 0xac00 || code > 0xd7a3) return `${n},`;
+    return n + ((code - 0xac00) % 28 ? '아' : '야');
+  }
+
+  function addressLine(line, name, rng) {
+    const call = nameCall(name);
+    if (line.includes('{call}')) return line.replace(/\{call\}\s?/g, call ? `${call} ` : '').trim();
+    if (call && rng() < 0.5) return `${call}, ${line}`.replace(',,', ',');
+    return line;
+  }
+
+  function qtStreak(days, date) {
+    let cur = startOfDay(date);
+    if (!days.has(dayKey(cur))) cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() - 1);
+    let n = 0;
+    while (days.has(dayKey(cur))) {
+      n++;
+      cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() - 1);
+    }
+    return n;
+  }
+
+  function outfitFor(date, content) {
+    const xmas = date.getMonth() === 11 && date.getDate() >= 20 && date.getDate() <= 26;
+    return { hat: xmas, scarf: xmas, nametag: getPhase(date, content) === 'retreat' };
+  }
+
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  function upcomingEvents(date, content) {
+    const list = Array.isArray(content.events) ? content.events : [];
+    return list
+      .filter((e) => e && typeof e.name === 'string' && ISO.test(e.date || ''))
+      .map((e) => ({ name: e.name, date: e.date, days: daysUntil(date, e.date) }))
+      .filter((e) => e.days >= 0)
+      .sort((a, b) => a.days - b.days)
+      .slice(0, 3);
+  }
+
+  function verseFor(date, content) {
+    const list = Array.isArray(content.verses) ? content.verses.filter((v) => v && v.ref && v.text) : [];
+    if (!list.length) return null;
+    const idx = Math.floor(startOfDay(date).getTime() / DAY + 0.5);
+    return list[((idx % list.length) + list.length) % list.length];
+  }
+
+  function activeNotice(date, content) {
+    const n = content.notice;
+    if (!n || typeof n.text !== 'string' || !n.text.trim()) return null;
+    if (n.until && ISO.test(n.until) && startOfDay(date) > parseDay(n.until)) return null;
+    return n.text.trim();
+  }
+
+  const api = {
+    getPhase, daysUntil, retreatDay, pickAction, pickLine, nextBubbleDelayMs,
+    dayKey, nameCall, addressLine, qtStreak, outfitFor, upcomingEvents, verseFor, activeNotice,
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Schedule = api;
 })(typeof window !== 'undefined' ? window : globalThis);

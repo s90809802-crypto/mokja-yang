@@ -1,5 +1,6 @@
-// 목자 양 — Electron 메인 프로세스
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, net, shell } = require('electron');
+// 양순장 — Electron 메인 프로세스
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, net, shell, powerMonitor, globalShortcut } = require('electron');
+const { execFile } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const { clampToWorkArea } = require('./geometry.js');
@@ -27,7 +28,10 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 let win = null;
 let tray = null;
-let settings = { visible: true, bubbles: true, autoLaunch: true, firstRun: true, size: 'small' };
+let settings = { visible: true, bubbles: true, autoLaunch: true, firstRun: true, size: 'small', hideInMeetings: true };
+let inMeeting = false;
+let snoozeUntil = 0;
+const HIDE_KEY = 'CommandOrControl+Shift+Y';
 
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 const contentCachePath = () => path.join(app.getPath('userData'), 'content-cache.json');
@@ -97,8 +101,7 @@ function workArea() {
 }
 
 function sendState() {
-  if (!win) return;
-  win.webContents.send('pet:state', { settings, workArea: workArea(), size: { w: WIN_W, h: WIN_H } });
+  applyVisibility();
 }
 
 function createWindow() {
@@ -133,8 +136,7 @@ function createWindow() {
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => {
-    if (settings.visible) win.showInactive();
-    sendState();
+    applyVisibility();
   });
   win.on('closed', () => { win = null; });
 }
@@ -162,8 +164,13 @@ function buildMenu() {
     ...(update ? [{ label: `새 버전 받기 (v${update.version})`, click: openDownloadPage }] : []),
     { type: 'separator' },
     {
-      label: settings.visible ? '목자 양 숨기기' : '목자 양 보이기',
+      label: settings.visible ? '양순장 숨기기' : '양순장 보이기',
+      accelerator: HIDE_KEY,
       click: () => setVisible(!settings.visible),
+    },
+    {
+      label: Date.now() < snoozeUntil ? '잠깐 숨기는 중… (다시 보이기)' : '1시간 동안 숨기기',
+      click: () => (Date.now() < snoozeUntil ? (snoozeUntil = 0, applyVisibility(), refreshTray()) : snooze(60)),
     },
     {
       label: '크기',
@@ -177,6 +184,10 @@ function buildMenu() {
       click: (item) => { settings.bubbles = item.checked; saveSettings(); sendState(); refreshTray(); },
     },
     {
+      label: '줌 회의 중엔 숨기기', type: 'checkbox', checked: settings.hideInMeetings,
+      click: (item) => { settings.hideInMeetings = item.checked; saveSettings(); applyVisibility(); },
+    },
+    {
       label: '컴퓨터 켤 때 자동 실행', type: 'checkbox', checked: settings.autoLaunch,
       click: (item) => { settings.autoLaunch = item.checked; saveSettings(); applyAutoLaunch(); refreshTray(); },
     },
@@ -188,17 +199,55 @@ function buildMenu() {
 function refreshTray() {
   if (!tray) return;
   tray.setContextMenu(buildMenu());
-  tray.setToolTip(`목자 양 · ${ddayLabel()}`);
+  tray.setToolTip(`양순장 · ${ddayLabel()}`);
 }
 
+// 실제로 화면에 보일지: 사용자가 숨기지 않았고, 회의 중이 아니고, 잠깐 숨기기 시간이 아닐 때
+function shouldShow() {
+  return settings.visible && !(settings.hideInMeetings && inMeeting) && Date.now() >= snoozeUntil;
+}
+function applyVisibility() {
+  if (!win) return;
+  const show = shouldShow();
+  if (show && !win.isVisible()) win.showInactive();
+  if (!show && win.isVisible()) win.hide();
+  win.webContents.send('pet:state', { settings: { ...settings, visible: show }, workArea: workArea(), size: { w: WIN_W, h: WIN_H } });
+}
 function setVisible(v) {
   settings.visible = v;
+  if (v) snoozeUntil = 0;
   saveSettings();
-  if (win) {
-    if (v) win.showInactive(); else win.hide();
-  }
-  sendState();
+  applyVisibility();
   refreshTray();
+}
+function snooze(minutes) {
+  snoozeUntil = Date.now() + minutes * 60e3;
+  applyVisibility();
+  setTimeout(() => { applyVisibility(); refreshTray(); }, minutes * 60e3 + 500);
+  refreshTray();
+}
+
+// 줌 회의 중인지: 회의에 들어가면 생기는 CptHost 프로세스로 확인 (권한 필요 없음)
+function checkMeeting() {
+  const done = (running) => {
+    if (running !== inMeeting) { inMeeting = running; applyVisibility(); }
+  };
+  if (process.platform === 'darwin') {
+    execFile('/bin/ps', ['-axco', 'comm'], (err, out) => done(!err && /\bCptHost\b/.test(out)));
+  } else if (process.platform === 'win32') {
+    execFile('tasklist', ['/FI', 'IMAGENAME eq CptHost.exe', '/NH'], { windowsHide: true },
+      (err, out) => done(!err && /CptHost\.exe/i.test(out)));
+  }
+}
+
+// 5분 넘게 아무 입력이 없으면 자리 비움
+let away = false;
+function checkIdle() {
+  const nowAway = powerMonitor.getSystemIdleTime() >= 300;
+  if (nowAway !== away) {
+    away = nowAway;
+    if (win) win.webContents.send('pet:idle', away);
+  }
 }
 
 function createTray() {
@@ -228,6 +277,7 @@ ipcMain.handle('pet:init', () => {
 
 ipcMain.on('pet:hide', () => setVisible(false));
 ipcMain.on('pet:open-download', () => openDownloadPage());
+ipcMain.on('pet:focus', () => { if (win) { win.setFocusable(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -248,9 +298,13 @@ if (!app.requestSingleInstanceLock()) {
     setInterval(refreshContent, CONTENT_EVERY_MS);
     setTimeout(checkForUpdate, 20 * 1000);
     setInterval(checkForUpdate, UPDATE_EVERY_MS);
+    setInterval(checkMeeting, 10 * 1000);
+    setInterval(checkIdle, 10 * 1000);
+    try { globalShortcut.register(HIDE_KEY, () => setVisible(!settings.visible)); } catch { /* 다른 앱이 사용 중 */ }
     screen.on('display-metrics-changed', sendState);
     screen.on('display-added', sendState);
     screen.on('display-removed', sendState);
   });
   app.on('window-all-closed', (e) => e.preventDefault());
+  app.on('will-quit', () => globalShortcut.unregisterAll());
 }
