@@ -94,7 +94,7 @@ const usedKey = () => `used-${S.dayKey(now())}`;
 let bubbleTimer = null;
 function showBubble(text, ms = 6000, force = false) {
   if (!settings.bubbles && !force) return;
-  if (!$('card').classList.contains('hidden') || !$('ask').classList.contains('hidden')) return;
+  if (!$('card').classList.contains('hidden') || modalOpen()) return;
   $('bubble-text').textContent = text;
   $('bubble').classList.remove('hidden');
   clearTimeout(bubbleTimer);
@@ -155,7 +155,8 @@ function chooseNext() {
   const forced = query.get('pose');
   if (forced) return startAction(forced, 3600, { silent: true });
   if (timer.mode === 'focus') return startAction('study', 30, { silent: true });
-  if (idleAway) return startAction('sleep', 30, { silent: true });
+  if (timer.mode === 'break') return startAction('rest', 30, { silent: true });
+  if (idleAway && !timer.mode) return startAction('sleep', 30, { silent: true });
   const phase = S.getPhase(d, content);
   const action = S.pickAction(phase, d.getHours(), Math.random);
   if (action === 'sleep') return startAction('sleep', 60);
@@ -183,39 +184,84 @@ function react(action, seconds, text) {
   if (text) showBubble(text, 5000);
 }
 
-// ---------- 공부 타이머 (25분 집중 / 5분 휴식) ----------
-const FOCUS_MIN = Number(query.get('focusMin')) || 25;
-const BREAK_MIN = 5;
-const timer = { mode: null, endsAt: 0 };
-function startFocus() {
-  timer.mode = 'focus';
-  timer.endsAt = Date.now() + FOCUS_MIN * 60e3;
-  react('study', 30, `좋아, ${FOCUS_MIN}분 같이 집중하자! 📚`);
+// ---------- 뽀모도로 (반복 횟수·공부·휴식 시간 설정) ----------
+const P = window.Pomodoro;
+let plan = P.clampPlan(store.get('pomoPlan', P.DEFAULT_PLAN));
+const timer = { mode: null, startedAt: 0, lastPhase: null, lastRound: 0 };
+function startPomodoro(p) {
+  plan = P.clampPlan(p);
+  store.set('pomoPlan', plan);
+  Object.assign(timer, { mode: 'focus', startedAt: Date.now(), lastPhase: 'focus', lastRound: 1 });
+  react('study', 30, `좋아! ${plan.focusMin}분 공부 · ${plan.breakMin}분 휴식 × ${plan.rounds}번, 같이 해 보자 📚`);
+  updatePill();
 }
 function stopTimer() {
   timer.mode = null;
   state.until = 0;
+  updatePill();
+}
+function updatePill(st = timer.mode ? P.pomodoroState(plan, timer.startedAt, Date.now()) : null) {
+  const pill = $('pill');
+  if (!st || st.phase === 'done') { pill.classList.add('hidden'); return; }
+  pill.classList.remove('hidden');
+  pill.classList.toggle('break', st.phase === 'break');
+  $('pill-text').textContent = st.phase === 'focus'
+    ? `📚 공부 ${P.formatMs(st.remainingMs)} 남음 · ${st.round}/${st.rounds}`
+    : `☕ 휴식 ${P.formatMs(st.remainingMs)} 남음 · 다음 ${st.round + 1}/${st.rounds}`;
 }
 function tickTimer() {
-  if (!timer.mode || Date.now() < timer.endsAt) return;
-  if (timer.mode === 'focus') {
-    timer.mode = 'break';
-    timer.endsAt = Date.now() + BREAK_MIN * 60e3;
-    startAction('happy', 4, { silent: true });
-    showBubble(S.addressLine(fromList('studyDone') || '수고했어! 5분 쉬자.', userName, Math.random), 10000, true);
-  } else {
-    timer.mode = null;
-    showBubble(S.addressLine(fromList('breakDone') || '쉬는 시간 끝!', userName, Math.random), 8000, true);
+  if (!timer.mode) return;
+  const st = P.pomodoroState(plan, timer.startedAt, Date.now());
+  if (st.phase !== timer.lastPhase || st.round !== timer.lastRound) {
+    if (st.phase === 'break') {
+      startAction('happy', 3, { silent: true });
+      showBubble(`${st.round}/${st.rounds} 공부 끝! ${plan.breakMin}분 쉬자. ${fromList('studyDone').split('!').pop().trim() || '물 한 잔 어때?'}`, 10000, true);
+    } else if (st.phase === 'focus') {
+      startAction('study', 30, { silent: true });
+      showBubble(`${st.round}번째 공부 시작! ${fromList('breakDone') || '다시 집중!'}`, 8000, true);
+    } else {
+      startAction('celebrate', 5, { silent: true });
+      const call = S.nameCall(userName);
+      showBubble(`${call ? `${call}, ` : ''}뽀모도로 ${st.rounds}번 다 끝! 정말 수고했어 🎉`, 12000, true);
+    }
+    timer.lastPhase = st.phase;
+    timer.lastRound = st.round;
+    if (!$('card').classList.contains('hidden')) fillCard();
   }
-  if (!$('card').classList.contains('hidden')) fillCard();
+  timer.mode = st.phase === 'done' ? null : st.phase;
+  updatePill(st);
 }
 function timerLabel() {
-  if (!timer.mode) return `⏱ 공부 타이머<br>${FOCUS_MIN}분 시작`;
-  const left = Math.max(0, timer.endsAt - Date.now());
-  const m = Math.floor(left / 60e3), s = Math.floor((left % 60e3) / 1000);
-  const mm = `${m}:${String(s).padStart(2, '0')}`;
-  return timer.mode === 'focus' ? `📚 집중 중 ${mm}<br>누르면 그만` : `☕ 휴식 ${mm}<br>누르면 그만`;
+  if (!timer.mode) return `🍅 뽀모도로<br>${plan.focusMin}분 × ${plan.rounds}번`;
+  return '⏹ 뽀모도로<br>누르면 그만';
 }
+
+// 뽀모도로 설정 창
+const POMO_STEP = { rounds: 1, focusMin: 5, breakMin: 1 };
+let draft = { ...plan };
+function renderPomo() {
+  for (const k of Object.keys(POMO_STEP)) $(`pomo-${k}`).textContent = draft[k];
+  const t = P.totalMinutes(draft);
+  $('pomo-total').textContent = `총 ${t >= 60 ? `${Math.floor(t / 60)}시간 ` : ''}${t % 60 ? `${t % 60}분` : ''}`.trim();
+}
+function openPomo() {
+  toggleCard(false);
+  hideBubble();
+  draft = { ...plan };
+  renderPomo();
+  $('pomo').classList.remove('hidden');
+  setIgnore(false);
+}
+function closePomo() { $('pomo').classList.add('hidden'); }
+for (const btn of document.querySelectorAll('[data-step]')) {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.key;
+    draft = P.clampPlan({ ...draft, [k]: draft[k] + Number(btn.dataset.step) * POMO_STEP[k] });
+    renderPomo();
+  });
+}
+$('pomo-start').addEventListener('click', () => { closePomo(); startPomodoro(draft); });
+$('pomo-cancel').addEventListener('click', closePomo);
 
 // ---------- QT 체크 ----------
 const qtDays = () => new Set(store.get('qtDays', []));
@@ -322,9 +368,8 @@ $('card-hide').addEventListener('click', () => { toggleCard(false); bridge.hide(
 $('card-update').addEventListener('click', () => { toggleCard(false); bridge.openDownload(); });
 $('card-qt').addEventListener('click', checkQT);
 $('card-timer').addEventListener('click', () => {
-  if (timer.mode) { stopTimer(); showBubble('타이머 그만! 수고했어.', 4000, true); toggleCard(false); return; }
-  toggleCard(false);
-  startFocus();
+  if (timer.mode) { stopTimer(); toggleCard(false); showBubble('뽀모도로 그만! 여기까지도 잘했어.', 4000, true); return; }
+  openPomo();
 });
 $('card-rename').addEventListener('click', () => { toggleCard(false); openAsk(); });
 $('card-costume').addEventListener('click', () => {
@@ -370,7 +415,7 @@ bridge.onState((s) => {
 bridge.onIdle((away) => {
   if (away === idleAway) return;
   idleAway = away;
-  if (away) { if (timer.mode !== 'focus') startAction('sleep', 30, { silent: true }); return; }
+  if (away) { if (!timer.mode) startAction('sleep', 30, { silent: true }); return; }
   react('happy', 3, S.addressLine(fromList('welcome') || '어서 와!', userName, Math.random));
 });
 
@@ -434,10 +479,11 @@ function trackPat(x, y) {
 }
 
 // ---------- 클릭 통과 / 클릭 / 드래그 ----------
+const modalOpen = () => !$('ask').classList.contains('hidden') || !$('pomo').classList.contains('hidden');
 const inRect = (x, y, r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 function overInteractive(x, y) {
   if (inRect(x, y, charRect)) return true;
-  for (const id of ['card', 'ask']) {
+  for (const id of ['card', 'ask', 'pomo']) {
     const el = $(id);
     if (!el.classList.contains('hidden') && inRect(x, y, el.getBoundingClientRect())) return true;
   }
@@ -462,13 +508,13 @@ window.addEventListener('mousemove', (e) => {
     }
     return;
   }
-  if ($('ask').classList.contains('hidden')) setIgnore(!overInteractive(e.clientX, e.clientY));
+  if (!modalOpen()) setIgnore(!overInteractive(e.clientX, e.clientY));
   trackPat(e.clientX, e.clientY);
 });
-window.addEventListener('mouseleave', () => { if (!drag.active && $('ask').classList.contains('hidden')) setIgnore(true); });
+window.addEventListener('mouseleave', () => { if (!drag.active && !modalOpen()) setIgnore(true); });
 window.addEventListener('mousedown', (e) => {
   if (!inRect(e.clientX, e.clientY, charRect)) return;
-  if (!$('ask').classList.contains('hidden')) return;
+  if (modalOpen()) return;
   Object.assign(drag, { active: true, moved: false, sx: e.screenX, sy: e.screenY, px: pos.x, py: pos.y });
   state.action = 'idle';
   state.until = performance.now() + 4000;
@@ -498,9 +544,9 @@ function frame(nowMs) {
   if (nowMs - lastTick > 1000) {
     lastTick = nowMs;
     tickTimer();
-    if (timer.mode && !$('card').classList.contains('hidden')) $('card-timer').innerHTML = timerLabel();
+
   }
-  const panelOpen = !$('card').classList.contains('hidden') || !$('ask').classList.contains('hidden');
+  const panelOpen = !$('card').classList.contains('hidden') || modalOpen();
   if (panelOpen && state.action === 'walk') { state.action = 'idle'; state.until = nowMs + 2000; }
   if (panelOpen && nowMs >= state.until) state.until = nowMs + 2000;
   if (!drag.active) {
@@ -527,4 +573,6 @@ if (query.get('card')) toggleCard(true);
 if (query.get('ask')) openAsk();
 if (query.get('bubble')) { nextBubbleAt = Infinity; showBubble(query.get('bubble'), 1e9, true); }
 if (query.get('hearts')) setTimeout(hearts, 300);
+if (query.get('pomo')) openPomo();
+if (query.get('pomoRun')) { startPomodoro({ rounds: 4, focusMin: 25, breakMin: 5 }); if (query.get('pomoRun') === 'break') timer.startedAt -= 26 * 60e3; }
 window.__ready = true;

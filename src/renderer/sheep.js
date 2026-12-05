@@ -552,6 +552,20 @@ export function createSheep() {
       head.rotation.x = Math.sin(t * 3) * 0.04;
       hu.mouth.scale.y = 1 + Math.abs(Math.sin(t * 10)) * 0.8;
     },
+    rest(t) {
+      // 뽀모도로 휴식: 책상에 앉은 채로 기지개
+      sit();
+      figure.position.z = -0.12;
+      props.desk.visible = true;
+      props.desk.position.set(0, -0.06, 0.36);
+      hu.eyesOpen.visible = false;
+      hu.eyesHappy.visible = true;
+      const s = (Math.sin(t * 0.9) + 1) / 2;
+      armL.rotation.set(0.1, 0, -2.2 - s * 0.6);
+      armR.rotation.set(0.1, 0, 2.2 + s * 0.6);
+      head.rotation.x = -0.12;
+      head.rotation.z = Math.sin(t * 0.9) * 0.08;
+    },
     sleep(t) {
       sit();
       hu.eyesOpen.visible = false;

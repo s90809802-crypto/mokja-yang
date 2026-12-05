@@ -12,6 +12,8 @@
 </script>
 <link rel="stylesheet" href="style.css">
 <script src="../shared/schedule.js"></script>
+<script src="../shared/pomodoro.js"></script>
+<script src="../shared/imagecore.js"></script>
 </head>
 <body>
   <div id="bubble" class="bubble hidden"><span id="bubble-text"></span></div>
@@ -55,6 +57,20 @@
     </div>
   </div>
 
+  <div id="pomo" class="card ask hidden" role="dialog" aria-label="뽀모도로 설정">
+    <div class="ask-title">🍅 <b>뽀모도로</b> 같이 할까?</div>
+    <div class="ask-sub">공부하는 동안 나도 책상에서 같이 공부할게</div>
+    <div class="stepper"><span>반복</span><button data-key="rounds" data-step="-1" aria-label="반복 줄이기">−</button><b id="pomo-rounds"></b><em>번</em><button data-key="rounds" data-step="1" aria-label="반복 늘리기">+</button></div>
+    <div class="stepper"><span>공부</span><button data-key="focusMin" data-step="-1" aria-label="공부 시간 줄이기">−</button><b id="pomo-focusMin"></b><em>분</em><button data-key="focusMin" data-step="1" aria-label="공부 시간 늘리기">+</button></div>
+    <div class="stepper"><span>휴식</span><button data-key="breakMin" data-step="-1" aria-label="휴식 시간 줄이기">−</button><b id="pomo-breakMin"></b><em>분</em><button data-key="breakMin" data-step="1" aria-label="휴식 시간 늘리기">+</button></div>
+    <div id="pomo-total" class="ask-sub"></div>
+    <div class="card-actions">
+      <button id="pomo-start" class="text-btn primary">시작!</button>
+      <button id="pomo-cancel" class="text-btn">취소</button>
+    </div>
+  </div>
+
+  <div id="pill" class="pill hidden"><span id="pill-text"></span></div>
   <div id="hearts" class="hearts"></div>
   <div id="zzz" class="zzz hidden"><span>z</span><span>z</span><span>Z</span></div>
   <canvas id="stage"></canvas>

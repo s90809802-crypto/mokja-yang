@@ -102,3 +102,21 @@ html, body {
 .hearts { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; pointer-events: none; }
 .heart { position: absolute; font-size: 18px; animation: rise 1.4s ease-out forwards; }
 @keyframes rise { 0% { transform: translateY(0) scale(.6); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-70px) scale(1.1); opacity: 0; } }
+.stepper { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+.stepper span { width: 34px; text-align: left; color: #7a6555; }
+.stepper b { min-width: 28px; font-size: 18px; color: #26335c; }
+.stepper em { font-style: normal; color: #7a6555; width: 14px; }
+.stepper button {
+  width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid #d9c5ad; background: #fff;
+  font-size: 16px; color: #4a382c; cursor: pointer; font-family: inherit; line-height: 1;
+}
+.stepper button:hover { background: #f6ecde; }
+#pomo { z-index: 3; }
+.pill {
+  position: absolute; left: 50%; bottom: calc(var(--head-gap, 222px) + 2px); translate: -50% 0; z-index: 2;
+  white-space: nowrap; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: #26335c; color: #fffaf1; box-shadow: 0 3px 10px rgba(38, 51, 92, 0.25);
+  transition: opacity .3s ease, transform .3s ease; font-variant-numeric: tabular-nums;
+}
+.pill.break { background: #2e6b3e; }
+.bubble { bottom: calc(var(--head-gap, 222px) + 40px); }
