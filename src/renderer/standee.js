@@ -8,6 +8,8 @@ function makeTexture(url) {
     new THREE.TextureLoader().load(url, (t) => {
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 4;
+      t.generateMipmaps = false; // 작게 그려도 색이 섞여 흐려지지 않게
+      t.minFilter = THREE.LinearFilter;
       resolve(t);
     }, undefined, reject);
   });
@@ -27,19 +29,14 @@ export function createStandee() {
     new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35, toneMapped: false, side: THREE.FrontSide }),
   );
-  // 아크릴 느낌의 아주 옅은 광택만 얇게 얹는다
-  const gloss = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.06, alphaTest: 0.35, roughness: 0.15, clearcoat: 1, color: 0xffffff, depthWrite: false }),
-  );
-  gloss.position.z = 0.002;
+  // 광택 층도 얹지 않는다: 그림 속 색이 조금이라도 바뀌면 안 되므로
   const back = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
     new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.35, color: 0xf4f1ec, roughness: 0.4, side: THREE.BackSide }),
   );
   back.position.z = -0.03; // 아크릴 두께
   front.castShadow = true;
-  holder.add(front, gloss, back);
+  holder.add(front, back);
 
   // 받침대
   const base = new THREE.Mesh(
@@ -62,9 +59,8 @@ export function createStandee() {
     aspect = t.image.width / t.image.height;
     front.material.map = t; front.material.needsUpdate = true;
     back.material.alphaMap = t; back.material.needsUpdate = true;
-    gloss.material.alphaMap = t; gloss.material.needsUpdate = true;
     const w = height * aspect;
-    for (const m of [front, gloss, back]) {
+    for (const m of [front, back]) {
       m.scale.set(Math.min(w, 2.4), Math.min(w, 2.4) / aspect, 1);
       m.position.y = m.scale.y / 2 + 0.05;
     }
